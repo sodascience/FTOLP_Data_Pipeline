@@ -49,8 +49,48 @@ SCALE_PATTERNS <- c(
                                           # never matched the actual post-normalization column name.
   FS         = "^FS_SES\\d+$",           # Flourishing Scale (China only). Was "^FS_\\d+$", which never
                                           # matched the actual "FS_SES#" columns.
-  CIPIP      = "^Psy_CIPIP\\d+$"         # Circumplex of Interpersonal Problems (BRPT_277273 only).
+  CIPIP      = "^Psy_CIPIP\\d+$",        # Circumplex of Interpersonal Problems (BRPT_277273 only).
                                           # Previously not referenced by any filter or by the merge.
+
+  # ── Merge-only scales ─────────────────────────────────────────────────────
+  # "Additional measures" each local team added (PI: every one should be in
+  # the merged dataset). Not referenced by any 02_clean.R filter; listed here
+  # only so 03_merge.R's column selection keeps them. Attention-check items
+  # (SWLS_x, CFC_x, IPS_x, MH_x, FTPtr_x, ...) deliberately don't match.
+  LPS_SK     = "^LPS_SK_\\d+$",          # Slovakia's 2 extra LPS items (9-10), kept apart from LPS_v2 (SK_AUTO)
+  PANAS      = "^PANAS_\\d+$",           # Positive and Negative Affect Schedule
+  SWLS       = "^SWLS_\\d+$",            # Satisfaction With Life Scale (SK's lowercase swls_# renamed in 01_split.R)
+  EASY       = "^EASY_\\d+#\\d+$",       # EASY goal ratings (2 ratings per item: #0 / #1)
+  EP         = "^Ep_X\\d+_Y\\d+$",       # 15 x 2 numeric grid in survey 999625 (filled in MX_999625, a few in TR_999625) -
+                                          # measure not yet identified; exported as text, coerced to numeric in 03_merge.R
+  IPS        = "^IPS_\\d+$",             # IPS items (IL_AR; IPS_x attention check exists)
+  ZTPI       = "^ZTPI_\\d+$",            # Zimbardo Time Perspective Inventory (Russia)
+  CFC        = "^CFC_\\d+$",             # Consideration of Future Consequences (Russia)
+  MH         = "^MH_\\d+$",              # MH items (IN_HI; MH_x attention check exists)
+  SH         = "^SH\\d+$",               # SH items (IN_HI)
+  RFA        = "^RFA_\\d+$",             # RFA items (IN_HI)
+  FM         = "^FM_\\d+$",              # FM items (IN_HI)
+  FSL        = "^FSL$",                  # FSL single item (IN_HI)
+  PIL        = "^PiL\\d+_1$",            # PiL items (TR) - acronym not yet confirmed
+  FTPTR      = "^FTPtr_\\d+$",           # FTPtr items (TR; FTPtr_x attention check exists)
+  PROSPERA   = "^Prospera_\\d+$",        # Prospera items (IT_277273)
+  JSS        = "^JSS_\\d+$",             # JSS items (CN)
+  CAMS       = "^CAMS_\\d+$",            # CAMS items (IT_855796)
+  BAT        = "^BAT_\\d+$",             # BAT items (IT_855796)
+  POL        = "^Pol_\\d+$",             # Political orientation items (IT_855796)
+  MF         = "^MF\\d+$",               # Mindfulness familiarity items (IT_855796)
+  NAT        = "^Nat\\d+$",              # Time spent in nature items (IT_855796)
+  BAR        = "^Bar$",                  # Member of a pro-environmental movement (IT_855796)
+  BFI2       = "^bfi2_\\d+$",            # Big Five Inventory-2 (SK)
+  DEFERENCE  = "^deference_\\d+$",       # Deference items (SK)
+  CRT        = "^crt_\\d+$",             # Cognitive Reflection Test (SK)
+  VERBAL_CRT = "^verbal_crt_\\d+$",      # Verbal CRT (SK)
+  CANTRIL    = "^cantril_\\d+$",         # Cantril ladder (SK)
+  SSS        = "^SSS_\\d+$",             # Subjective social status ladder (SK)
+  DIDS       = "^DIDS_\\d+$",            # DIDS items (ZA)
+  UMICS      = "^UMICS_\\d+$",           # UMICS items (ZA)
+  SCCS       = "^SCCS_\\d+$",            # SCCS items (ZA)
+  UPS        = "^UPS_\\d+$"              # UPS items (ZA)
 )
 
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░

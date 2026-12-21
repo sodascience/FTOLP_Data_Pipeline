@@ -106,3 +106,13 @@ test_that("scale_patterns_cn_us / scale_patterns_it_brpt_si in 02_clean.R source
   expect_true(grepl(scale_patterns_cn_us$BRS, "BRS_1"))
   expect_true(grepl(scale_patterns_cn_us$FS, "FS_SES1"))
 })
+
+test_that("the merge-only scale patterns match their item columns but not attention checks or demographics", {
+  cols <- c("PANAS_1", "SWLS_5", "EASY_12#0", "EASY_12#1", "Ep_X3_Y2", "ZTPI_15", "CFC_6", "IPS_9", "MH_14",
+            "SH6", "PiL16_1", "FTPtr_10", "bfi2_60", "LPS_SK_9", "LPS_SK_10", "FSL", "Bar", "Nat2")
+  not_items <- c("SWLS_x", "CFC_x", "IPS_x", "MH_x", "FTPtr_x", "attcheck1", "Nationality",
+                 "Race_other", "Marital", "Caste", "finance")
+  matches <- function(col) any(vapply(SCALE_PATTERNS, function(p) grepl(p, col), logical(1)))
+  for (col in cols) expect_true(matches(col), info = col)
+  for (col in not_items) expect_false(matches(col), info = col)
+})
