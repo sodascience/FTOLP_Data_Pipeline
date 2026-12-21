@@ -27,7 +27,7 @@
 # DATASET-SPECIFIC LOGIC:
 #   - Different filters applied to different datasets based on content
 #   - First-stage vs second-stage surveys have different requirements
-#   - Country-specific scales (e.g., IPIP for Brazil/Portugal, GRIT for US)
+#   - Country-specific scales (e.g., CIPIP for Brazil/Portugal, GRIT for US)
 #
 # AUDIT TRAIL: Creates detailed Excel summary tracking:
 #   - Initial N for each dataset
@@ -171,7 +171,7 @@ filter_na <- mk_group("Missing response",
 #
 # SCALES CHECKED:
 #   - Core scales: FTOS_v1, FTOS_v2, FTOS_pilot, DGI, LOT
-#   - Country-specific: IPIP (BRPT), LS (China), MLQ (BRPT/CN/US), AS (BRPT/CN/US), GRIT (US)
+#   - Country-specific: CIPIP (BRPT), BRS (China), MLQ (BRPT/CN/US), AS (BRPT/CN/US), GRIT (US)
 #
 # NOTE: Different datasets have different scales, so filters are targeted
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
@@ -225,11 +225,11 @@ check_attention <- mk_group(
 #
 # SCALES CHECKED: Applied to all major scales, tailored by dataset content
 #   - Core: FTOS (v1, v2), LPS (v1, v2)
-#   - BRPT: MLQ, AS, IPIP, HS
+#   - BRPT: MLQ, AS, CIPIP, HS
 #   - China: MLQ, AS, CAAS, ESS, ESW
 #   - US: MLQ, AS, GRIT
 #   - Slovenia: DASS
-#   - Italy: IT, DMF
+#   - Italy (IT_277273): IT, DMF
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 
 # Steps are generated from ZIGZAG_SCALES in config/scales.R (single source
@@ -263,14 +263,19 @@ scale_patterns_it_brpt_si <- list(
   FTOS_v2 = SCALE_PATTERNS[["FTOS_v2"]],  # Second-stage FTOS (IT_AUTO)
   LPS_v1  = SCALE_PATTERNS[["LPS_v1"]],   # First-stage LPS (IT_277273, BRPT_277273, SI_277273)
   LPS_v2  = SCALE_PATTERNS[["LPS_v2"]],   # Second-stage LPS (IT_AUTO)
-  MLQ     = SCALE_PATTERNS[["MLQ"]],      # Meaning in Life Questionnaire (BRPT_277273, IT_AUTO)
-  AS      = SCALE_PATTERNS[["AS"]],       # Authenticity Scale (BRPT_277273, IT_AUTO)
-  IPIP    = SCALE_PATTERNS[["IPIP"]],     # Big Five personality (BRPT_277273 only)
+  MLQ     = SCALE_PATTERNS[["MLQ"]],      # Meaning in Life Questionnaire (BRPT_277273)
+  AS      = SCALE_PATTERNS[["AS"]],       # Authenticity Scale (BRPT_277273)
+  CIPIP   = SCALE_PATTERNS[["CIPIP"]],    # IPIP Conscientiousness (BRPT_277273 only; was "IPIP", which matched nothing)
   HS      = SCALE_PATTERNS[["HS"]],       # HS scale (BRPT_277273 only)
   DASS    = SCALE_PATTERNS[["DASS"]],     # Depression Anxiety Stress Scales (SI_277273 only)
-  IT      = SCALE_PATTERNS[["IT"]],       # Italian Time Perspective (IT_277273, IT_AUTO)
-  DMF     = SCALE_PATTERNS[["DMF"]]       # Decision Making Fluency (IT_277273, IT_AUTO)
+  IT      = SCALE_PATTERNS[["IT"]],       # Italian Time Perspective (IT_277273)
+  DMF     = SCALE_PATTERNS[["DMF"]]       # Decision Making Fluency (IT_277273)
 )
+
+# Datasets each atypical-pattern step applies to (shared with the
+# validation below, so the two can't drift apart).
+atypical_cn_us_datasets <- c(us, cn)
+atypical_it_brpt_si_datasets <- c("IT_277273", "IT_AUTO", "BRPT_277273", "SI_277273")
 
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 # ATYPICAL RESPONSE PATTERN FILTER ----
@@ -299,7 +304,7 @@ atypical_patterns <- mk_group(
         min_scales = 2,
         scale_flag_logic = "OR"
       ),
-      datasets = c(us, cn)
+      datasets = atypical_cn_us_datasets
     ),
     mk_step(
       "Mahalanobis (p<.001 AND M/df>4.0) + Guttman (>50% AND >=2 scales)",
@@ -313,7 +318,7 @@ atypical_patterns <- mk_group(
         use_partial = FALSE,
         scale_flag_logic = "OR"
       ),
-      datasets = c("IT_277273", "IT_AUTO", "BRPT_277273", "SI_277273")
+      datasets = atypical_it_brpt_si_datasets
     )
   )
 )
@@ -376,6 +381,38 @@ assert_datasets_exist(
   collect_dataset_tokens(steps),
   names(updated_file_list),
   context = "02_clean.R steps"
+)
+
+# VALIDATE: every scale check must match columns in the datasets it targets.
+# A check whose column pattern matches nothing silently removes no one - how
+# the "IPIP" checks never ran for BRPT, whose items are named Psy_CIPIP#.
+# Constant-answer / zigzag checks must match in EACH targeted dataset; the
+# atypical-pattern scale lists are deliberately broad (each dataset has only
+# some of them), so each scale there must match in at least ONE dataset.
+columns_by_dataset <- lapply(updated_file_list, function(f) names(read_sav(f, n_max = 0)))
+scale_table_checks <- function(tab) {
+  tibble(
+    name = tab$name,
+    pattern = unname(SCALE_PATTERNS[tab$scale_key]),
+    datasets = lapply(tab$datasets, resolve_datasets)
+  ) %>% filter(!vapply(datasets, is.null, logical(1)))
+}
+assert_scale_checks_match(
+  bind_rows(scale_table_checks(CONSTANT_ANSWER_SCALES), scale_table_checks(ZIGZAG_SCALES)),
+  columns_by_dataset,
+  context = "02_clean.R constant-answer/zigzag checks",
+  require = "each"
+)
+assert_scale_checks_match(
+  bind_rows(
+    tibble(name = names(scale_patterns_cn_us), pattern = unlist(scale_patterns_cn_us),
+           datasets = list(atypical_cn_us_datasets)),
+    tibble(name = names(scale_patterns_it_brpt_si), pattern = unlist(scale_patterns_it_brpt_si),
+           datasets = list(atypical_it_brpt_si_datasets))
+  ),
+  columns_by_dataset,
+  context = "02_clean.R atypical-pattern scales",
+  require = "any"
 )
 
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░

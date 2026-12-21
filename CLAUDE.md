@@ -177,7 +177,7 @@ Steps are defined with `mk_step()` / `mk_group()` and executed by `run_cleaning_
 
 `build_wide_summary()` generates the audit trail (`clean_summary.xlsx`) tracking N removed per step per dataset.
 
-Each `mk_step()` has optional `exclude` and `datasets` arguments to gate which datasets it applies to.
+Each `mk_step()` has optional `exclude` and `datasets` arguments to gate which datasets it applies to. A dataset-gated scale check whose column pattern matches nothing in that dataset silently removes no one (the "IPIP" checks never ran for BRPT, whose items are `Psy_CIPIP#`), so `02_clean.R` calls `assert_scale_checks_match()` (`src/utils/validation.R`) to warn about any such check — keep the `datasets` of each check limited to datasets that actually have the scale.
 
 ## Merge pipeline (`03_merge.R` + `merge_functions.R`)
 

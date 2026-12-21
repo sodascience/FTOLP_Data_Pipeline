@@ -32,7 +32,8 @@ SCALE_PATTERNS <- c(
   DGI        = "^(Psy_)?DGI_?\\d+$",     # Dispositional Goal Instrumentality: "Psy_DGI#" everywhere
                                           # except IT_AUTO, which uses bare "DGI_#"
   LOT        = "^Psy_LOT\\d+$",          # Life Orientation Test (Brazil pilot, split from LoTeDGI)
-  IPIP       = "^IPIP_\\d+$",            # Big Five personality inventory
+  IPIP       = "^IPIP_\\d+$",            # IPIP personality items (ID_999625 only; item text missing from the export,
+                                          # so which IPIP scale is unconfirmed). Not quality-checked by any filter.
   MLQ        = "^MLQ_\\d+$",             # Meaning in Life Questionnaire
   AS         = "^AS_\\d+$",              # Authenticity Scale
   GRIT       = "^GRIT_\\d+$",            # Grit Scale (perseverance)
@@ -49,8 +50,11 @@ SCALE_PATTERNS <- c(
                                           # never matched the actual post-normalization column name.
   FS         = "^FS_SES\\d+$",           # Flourishing Scale (China only). Was "^FS_\\d+$", which never
                                           # matched the actual "FS_SES#" columns.
-  CIPIP      = "^Psy_CIPIP\\d+$",        # Circumplex of Interpersonal Problems (BRPT_277273 only).
-                                          # Previously not referenced by any filter or by the merge.
+  CIPIP      = "^Psy_CIPIP\\d+$",        # IPIP Conscientiousness items (24; BRPT_277273 only). Item content is all
+                                          # conscientiousness/self-control ("I complete tasks successfully", "I act
+                                          # without thinking"). Was mislabelled "Circumplex of Interpersonal Problems",
+                                          # and the "IPIP" quality checks targeted "^IPIP_\\d+$", which never matched
+                                          # these columns - so they silently never ran for BRPT until Dec 2026.
 
   # ── Merge-only scales ─────────────────────────────────────────────────────
   # "Additional measures" each local team added (PI: every one should be in
@@ -103,14 +107,18 @@ SCALE_PATTERNS <- c(
 #
 # WHY TWO SEPARATE TABLES (not one shared datasets column across filters):
 #          The constant-answer and zigzag filters do NOT apply to the same
-#          datasets for every scale that appears in both - e.g. IPIP's
-#          constant-answer check applies to `brpt` (includes BR_PILOT) but
-#          its zigzag check applies to `first_stage_brpt` (excludes
-#          BR_PILOT); MLQ/AS similarly differ (zigzag also covers IT_AUTO,
-#          which the constant-answer check does not). Forcing both filters
+#          datasets for every scale that appears in both - e.g. MLQ's and
+#          AS's constant-answer checks apply to `brpt` (includes BR_PILOT,
+#          which has both scales) but their zigzag checks apply to
+#          `first_stage_brpt` (excludes BR_PILOT). Forcing both filters
 #          through one shared per-scale `datasets` column would silently
 #          change which participants get checked. Keep this asymmetry
 #          explicit rather than hidden behind a "convenient" merge.
+#
+# Every dataset listed for a check must actually have that scale's columns:
+# 02_clean.R warns (assert_scale_checks_match(), src/utils/validation.R) when
+# a check matches no column in a dataset it targets, since such a check
+# silently removes no one (how the CIPIP checks went unnoticed).
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 
 # Scales checked by the "constant answer" (straightlining) filter.
@@ -124,7 +132,7 @@ CONSTANT_ANSWER_SCALES <- tibble::tribble(
   "FTOS_pilot", "FTOS_pilot",  NA_character_,   # Applies broadly
   "DGI",        "DGI",         NA_character_,   # Applies broadly (matches both Psy_DGI# and IT_AUTO's DGI_#)
   "LOT",        "LOT",         NA_character_,   # Applies broadly
-  "IPIP",       "IPIP",        "brpt",
+  "CIPIP",      "CIPIP",       "first_stage_brpt",  # BRPT only - BR_PILOT has no CIPIP items
   "BRS",        "BRS",         "cn",
   "MLQ",        "MLQ",         "brpt,cn,us",
   "AS",         "AS",          "brpt,cn,us",
@@ -138,17 +146,17 @@ ZIGZAG_SCALES <- tibble::tribble(
   "FTOS2", "FTOS_v2",   "IT_AUTO",
   "LPS",   "LPS_v1",    "first_stage",
   "LPS2",  "LPS_v2",    "IT_AUTO",
-  "MLQ",   "MLQ",       "first_stage_brpt,us,cn,IT_AUTO",
-  "AS",    "AS",        "first_stage_brpt,us,cn,IT_AUTO",
-  "IPIP",  "IPIP",      "first_stage_brpt",
+  "MLQ",   "MLQ",       "first_stage_brpt,us,cn",   # IT_AUTO removed: it has no MLQ items
+  "AS",    "AS",        "first_stage_brpt,us,cn",   # IT_AUTO removed: it has no AS items
+  "CIPIP", "CIPIP",     "first_stage_brpt",
   "HS",    "HS",        "first_stage_brpt",
   "CAAS",  "CAAS",      "cn",
   "ESS",   "ESS",       "cn",
   "ESW",   "ESW",       "cn",
   "GRIT",  "GRIT",      "us",
   "DASS",  "DASS",      "SI_277273",
-  "IT",    "IT",        "IT_277273,IT_AUTO",
-  "DMF",   "DMF",       "IT_277273,IT_AUTO"
+  "IT",    "IT",        "IT_277273",                # IT_AUTO removed: it has no IT items
+  "DMF",   "DMF",       "IT_277273"                 # IT_AUTO removed: it has no DMF items
 )
 
 # Resolve a comma-separated `datasets` spec (see format note above) into the
