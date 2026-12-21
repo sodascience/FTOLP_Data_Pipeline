@@ -118,7 +118,11 @@ filter_na <- mk_group("Missing response",
     mk_step(
       "FTOS_v1 missing",
       step_drop_na_block(),               # Default pattern checks FTOS_v1
-      exclude = brpt                     # Don't apply to BRPT datasets
+      exclude = c(brpt, "SK_AUTO")       # BRPT uses a different scale combo;
+                                         # SK_AUTO has a v1 FTOS + v2 LPS and is
+                                         # handled by its own combined step below
+                                         # (keeps its "both blocks empty" rule
+                                         # after the FTOS relabel).
     ),
     
     # Check 2: Second-stage scales (FTOS_v2 or LPS_v2)
@@ -126,9 +130,21 @@ filter_na <- mk_group("Missing response",
     mk_step(
       "FTOS_v2 or LPS missing",
       step_drop_na_block("^(FTOS_v2_\\d+|LPS_v2_\\d+)$"),  # Regex: FTOS_v2_1, LPS_v2_1, etc.
-      exclude = c(brpt, "IT_AUTO")      # Skip BRPT and Italian auto
+      exclude = c(brpt, "IT_AUTO", "SK_AUTO")   # Skip BRPT, Italian auto, and
+                                                # Slovakia (its FTOS is v1 now -
+                                                # see the SK step just below).
     ),
     
+    # Slovakia: FTOS is the v1 long form, LPS is the standard v2 8-item scale.
+    # Preserve its original second-stage "drop only if BOTH scale blocks are
+    # empty" behaviour - relabelling the FTOS to v1 must not change which
+    # participants survive - by checking FTOS_v1 and LPS_v2 together as one block.
+    mk_step(
+      "SK FTOS_v1 or LPS_v2 missing",
+      step_drop_na_block("^(FTOS_v1_\\d+|LPS_v2_\\d+)$"),
+      datasets = "SK_AUTO"
+    ),
+
     # Check 3: Pilot FTOS
     # No exclusions - applies to all datasets with pilot data
     mk_step(
