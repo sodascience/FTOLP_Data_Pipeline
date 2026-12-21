@@ -342,3 +342,23 @@ test_that("rename_za_goal_columns maps LPM#_goal/LPM#_age onto the LPSgoal# conv
   )
   expect_true(all(grepl("^LPSgoal\\d+_(content|age)$", grep("^LPSgoal", names(out), value = TRUE))))
 })
+
+test_that("mark_as_national sets Nationality to 1 (yes) and keeps its value labels", {
+  # A plain `Nationality = 1` dropped the labels, so 03_merge.R read Citizen = 0
+  # for all of IN_EN_999625.
+  env <- load_split_functions()
+  x <- labelled(c(2, NA, 1), labels = c("Sim" = 1, "N\u00e3o" = 2), label = "Are you Indian?")
+  out <- env$mark_as_national(x)
+  expect_equal(as.numeric(unclass(out)), c(1, 1, 1))
+  expect_equal(val_labels(out), val_labels(x))
+  expect_equal(as.character(as_factor(out)), rep("Sim", 3))
+})
+
+test_that("recode_il_ar_auto_nationality turns the stored 'israel' text into the labelled yes code", {
+  env <- load_split_functions()
+  x <- labelled(c("israel", " Israel ", "2", "", NA), labels = c(yes = "1", no = "2"))
+  out <- env$recode_il_ar_auto_nationality(x)
+  expect_equal(as.numeric(unclass(out)), c(1, 1, 2, NA, NA))
+  expect_equal(unname(val_labels(out)), c(1, 2))
+  expect_equal(as.character(as_factor(out))[1], "\u0646\u0639\u0645")
+})

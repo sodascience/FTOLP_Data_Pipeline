@@ -60,6 +60,25 @@ test_that("clear_mismatched_citizen sets Citizen to NA (-> 999) for ES_999625 on
   expect_false("Citizen" %in% names(out$ZA_AUTO_clean))
 })
 
+test_that("citizen patterns match the Portuguese country labels first-stage files actually store", {
+  # First-stage LimeSurvey exports label their 177-country list in Portuguese,
+  # whatever language the participant saw - SI and US used to get Citizen = 0
+  # for everyone because "Eslovênia" / "Estados Unidos da América" didn't match.
+  env <- load_merge_nationality_functions()
+  matches <- function(df_name, label) {
+    grepl(env$get_citizen_pattern(df_name), label, ignore.case = TRUE, perl = TRUE)
+  }
+  expect_true(matches("SI_277273_clean", "Eslov\u00eania"))
+  expect_true(matches("US_868141_clean", "Estados Unidos da Am\u00e9rica"))
+  expect_true(matches("US_216254_clean", "United States"))
+  expect_true(matches("BRPT_277273_clean", "Brasil"))
+  expect_true(matches("IT_277273_clean", "It\u00e1lia"))
+  expect_false(matches("SI_277273_clean", "Cro\u00e1cia"))
+  # "America" only as a whole word: the Pacific-islands label contains "Samoa Americana"
+  expect_false(matches("US_868141_clean", "Ilhas do Pac\u00edfico (Fiji, Guam, Palau, Saipan, Samoa, Samoa Americana)"))
+  expect_false(matches("US_868141_clean", "Rep\u00fablica Centro-Africana"))
+})
+
 test_that("get_citizen_pattern routes BR_PILOT to the same pattern as BRPT (regression test for the case-mismatch fix)", {
   # Before BR_PILOT.sav was capitalized to match DATASETS$pilot, and before
   # get_citizen_pattern()'s fallback was fixed from "^br_" to "^BR_PILOT",
