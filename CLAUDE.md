@@ -139,7 +139,7 @@ The three stages and their corresponding datasets after `01_split.R` are:
 - RU_999625.sav
 - RU_AUTO_1.sav
 - RU_AUTO_2.sav
-- ZA_AUTO.sav
+- ZA_AUTO.sav (raw life-goal columns `LPM#_goal`/`LPM#_age` renamed to `LPSgoal#_content`/`LPSgoal#_age` by `rename_za_goal_columns()`)
 - SK_AUTO.sav
 - TR_999625.sav
 

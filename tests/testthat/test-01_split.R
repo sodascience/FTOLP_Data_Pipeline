@@ -327,3 +327,18 @@ test_that("recode_unchecked_occupation_na only touches columns that are actually
   expect_equal(names(out), "Occupation_worker")
   expect_equal(out$Occupation_worker, c(1, 0))
 })
+
+test_that("rename_za_goal_columns maps LPM#_goal/LPM#_age onto the LPSgoal# convention", {
+  # Without this, 03_merge.R's extract_lps_goals() finds no goals for ZA_AUTO.
+  env <- load_split_functions()
+  df <- tibble::tibble(
+    id = "ZA_AUTO_1", LPM1_goal = "a", LPM1_age = "30",
+    LPM15_goal = "b", LPM15_age = "40", LPS_1 = 3
+  )
+  out <- env$rename_za_goal_columns(df)
+  expect_equal(
+    names(out),
+    c("id", "LPSgoal1_content", "LPSgoal1_age", "LPSgoal15_content", "LPSgoal15_age", "LPS_1")
+  )
+  expect_true(all(grepl("^LPSgoal\\d+_(content|age)$", grep("^LPSgoal", names(out), value = TRUE))))
+})
