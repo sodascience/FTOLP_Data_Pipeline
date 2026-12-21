@@ -8,6 +8,7 @@ R pipeline for the "Future Time Orientation and Life Projects" (FTOLP) research 
 config/
   paths.R                  # All directory paths + DATASETS groupings — must be configured locally
   scales.R                 # Registry of scale column patterns, consumed by 02_clean.R and 03_merge.R
+  variables.R              # Registry of non-scale variables kept by 03_merge.R (type, English labels, dataset scope)
   translations.R           # English translation lookup tables for categorical demographic values
 src/
   pipeline/
@@ -139,8 +140,8 @@ The three stages and their corresponding datasets after `01_split.R` are:
 - RU_999625.sav
 - RU_AUTO_1.sav
 - RU_AUTO_2.sav
-- ZA_AUTO.sav (raw life-goal columns `LPM#_goal`/`LPM#_age` renamed to `LPSgoal#_content`/`LPSgoal#_age` by `rename_za_goal_columns()`)
-- SK_AUTO.sav (fielded the full 18-item FTOS → relabelled to `FTOS_v1`, not `FTOS_v2`; its LPS is the standard 8-item scale with 2 extra Slovak-only items `LPS_9`/`LPS_10` dropped — see the Slovakia block in `01_split.R`)
+- ZA_AUTO.sav (raw life-goal columns `LPM#_goal`/`LPM#_age` renamed to `LPSgoal#_content`/`LPSgoal#_age` by `rename_za_goal_columns()`; single-choice `race` mapped onto the `Race_*` flags plus a ZA-only `Race_coloured`, original kept as `Race_ZA` — `map_za_race()`)
+- SK_AUTO.sav (fielded the full 18-item FTOS → relabelled to `FTOS_v1`, not `FTOS_v2`; its LPS is the standard 8-item scale (`LPS_v2_1`…`8`) plus 2 extra Slovak-only items kept separately as `LPS_SK_9`/`LPS_SK_10`; lowercase `swls_#` renamed to `SWLS_#` — see the Slovakia block in `01_split.R`)
 - TR_999625.sav
 
 ### Remove
@@ -187,8 +188,8 @@ Key operations in order:
 3. **Nationality/Citizen split**: 
    - pilot / first_stage / "auto" datasets: `Nationality` = country name string (the question is actually "country where you grew up"; the 177-country list is labelled in Portuguese in every first-stage file, e.g. `Eslovênia`, `Estados Unidos da América`); derive `Citizen` (0/1) by matching against known country patterns (`citizen_country_patterns`, which must cover those Portuguese labels)
    - second_stage datasets: `Nationality` = multilingual yes/no citizen indicator → decode to `Citizen` (0/1); drop `Nationality`
-4. **Column selection**: keep only `relevant_cols` (defined in script — scale items + key demographics)
-5. **Type standardization**: resolve type conflicts before `bind_rows()` (categorical → character, scale items → numeric)
+4. **Column selection**: keep only `relevant_cols` = scale items (every `SCALE_PATTERNS` entry in `config/scales.R`, including merge-only "additional measures" like PANAS, SWLS, ZTPI, bfi2, DIDS, …) + the non-scale variables registered in `config/variables.R` (`MERGE_VARIABLES`: type `categorical`/`text`/`numeric`/`binary`, optional English value labels, optional `only_in` dataset scope). Before selection: checkbox options stored as text `"Y"`/`""` (`Religion_christianother`, `Adults_brother` in first-stage exports) → 0/1 (`normalize_yes_flag()`); `Race_brown` derived from "pardo" answers in `Race_other` for BR datasets (`derive_race_brown()`); free-text `Race_other`/`Religion_other` → 0/1 (`normalize_other_flag()`: blank = 0 only if the question was answered, column dropped where the question wasn't asked); `only_in` columns (Condition, ConditionCH, Industry_SQ*, Position_SQ*) dropped from all other datasets so they're padded 990. To add a merged variable, add it to the registry, not to `03_merge.R`.
+5. **Type standardization**: resolve type conflicts before `bind_rows()` (categorical → character via labels, `text` → character verbatim, scale items/numeric → numeric; numeric columns stored as text in every dataset, e.g. the `Ep_X*_Y*` grid, are force-converted)
 6. **Missing value labeling**: apply `labelled_spss()` with `na_values = c(990, 991, 999)`; replace R `NA` with `999`
 7. **Pre-merge label normalization**: strip language-specific scale-point labels to prevent `bind_rows()` warnings
 8. `bind_rows()` merge
@@ -196,6 +197,10 @@ Key operations in order:
 10. **`source_country` derivation**: `derive_source_country()` extracts the country code (e.g. `CN`, `BRPT`, `IL`) from `source_dataset` by taking the token before the first underscore — the same convention `write_processed()` uses to group split-stage files into `DIR_SPLIT/<country>/` subdirectories. Language-suffixed datasets (`IL_AR`, `IN_HI`, `IN_EN`) collapse to the bare country code; `BR_PILOT` collapses to `BR`; `BRPT` is not split further (it's a single fused code, not a country_language compound). Also added to `lps_goals.sav`.
 11. **Categorical translation** (`config/translations.R`): translate `Sex`/`Gender_v1`/`Gender_v2`/`Nationality`/`Origin`/`ImmigrationCountry` to English via `GENDER_TRANSLATIONS`/`COUNTRY_TRANSLATIONS` lookup tables, keeping the original-language value in a parallel `<column>_original` column (e.g. `Sex_original`). Values with no table entry (missing codes `990`/`991`/`999`, and a few free-text `Origin` answers that are full sentences rather than a single country name) pass through unchanged. `Gender_other` is deliberately excluded — it's open-ended free text (self-described gender identity), not a bounded label set.
 12. Export as `.sav`, `.csv`, `.xlsx` to `DIR_MERGED`
+
+**Value labels**: numeric/binary registry columns with labels (Education*, COVID1/2, SexOrientation, the 0/1 checkbox flags, …) get their canonical English label set (from `config/variables.R` / `config/translations.R`) re-attached post-merge, plus the 990/991/999 missing labels.
+
+**Checkbox recodes at the split stage**: `DataSet BR&PT.sav` (BR_PILOT's source) stores its Race_/Religion_/Adults_ checkboxes as 1/2 with 0/1 labels — remapped by `fix_checkbox_offset()` (the `*_noanswer` columns are genuinely 0/1 and untouched). RU_AUTO_1's Race_* boxes only record ticks; `recode_unchecked_checkbox_na()` sets unticked boxes to 0 only for participants who ticked at least one.
 
 **Education / Occupation**: `Education` is a 1-10 ordinal question with the same numeric coding in every dataset except NL, RS, and SK (verified against every real dataset's raw value labels) — labels differ by language, but the values line up, so `03_merge.R` re-attaches one canonical English label set (`EDUCATION_LABELS`, see `config/translations.R`) to the unchanged numeric codes rather than remapping values. NL and SK used their own closed-ended scales (8 and 5 levels) — kept as separate `Education_NL`/`Education_SK` columns (own English label sets, `EDUCATION_NL_LABELS`/`EDUCATION_SK_LABELS`), renamed at the `01_split.R` stage so they never merge into the main `Education` column. RS's education question was free text, not closed-ended — kept as `Education_RS` (character, untranslated, same treatment as `Gender_other`). Occupation is 6 binary flags (`Occupation_student`/`grantholder`/`worker`/`jobless`/`retired`/`other`, 0/1) collected the same way in every dataset except Serbia (not collected at all) and Slovakia (`Occupation_SK` — a single 5-category choice, translated via `OCCUPATION_SK_TRANSLATIONS`, kept separate). `Occupation_other` is character free text in most datasets but already a 0/1 flag in a few — normalized to 0/1 (1 = wrote something) before merging; the free text itself isn't retained. Three datasets (IL_AR_AUTO, NL_AUTO, RU_AUTO_1) only ever record an explicit `1` when an occupation checkbox is checked, leaving unchecked boxes as raw `NA` rather than an explicit `0` — `recode_unchecked_occupation_na()` in `01_split.R` recodes that `NA` to `0` before it would otherwise be coded `999` (missing) by the standard pipeline. ZA_AUTO used 5 numbered checkboxes instead of the named flags — mapped onto the standard set (occupation_2 OR occupation_3 → `Occupation_worker`, collapsing the full/part-time distinction).
 
@@ -226,9 +231,9 @@ This pattern appears in `label_merge_NAs()` and must be preserved if that functi
 
 ## Testing
 
-Run the test suite from the project root:
-```r
-Rscript -e "testthat::test_dir('tests/testthat')"
+Run the test suite from the project root, in a UTF-8 locale (several tests and translation tables contain non-ASCII text and fail spuriously under a C/POSIX locale):
+```bash
+LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 Rscript -e "testthat::test_dir('tests/testthat')"
 ```
 
 `01_split.R`/`02_clean.R`/`03_merge.R` are never sourced directly by the tests — they read/write real survey data from `DATA_ROOT` (a Nextcloud-synced path that exists on some machines), so `source()`-ing one runs the real pipeline against real data. `tests/testthat/helper-safe-sourcing.R` extracts only the specific function/object definitions under test using text markers, and `tests/testthat/helper-setup.R` additionally points `DIR_RAW`/`DIR_SPLIT`/`DIR_CLEAN`/`DIR_MERGED` at a nonexistent sandbox directory for the whole test session as a second line of defense. If you add tests that need to exercise more of a pipeline script, extend `helper-safe-sourcing.R` rather than sourcing the script directly.
