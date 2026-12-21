@@ -185,7 +185,7 @@ Key operations in order:
 1. Load all `*_CLEAN.sav` from `DIR_CLEAN` (recursive, all subdirectories)
 2. **Gender versioning**: rename `Gender` → `Gender_v1` for pilot/first_stage datasets; `Gender_v2` for all others
 3. **Nationality/Citizen split**: 
-   - pilot / first_stage / "auto" datasets: `Nationality` = country name string; derive `Citizen` (0/1) by matching against known country patterns
+   - pilot / first_stage / "auto" datasets: `Nationality` = country name string (the question is actually "country where you grew up"; the 177-country list is labelled in Portuguese in every first-stage file, e.g. `Eslovênia`, `Estados Unidos da América`); derive `Citizen` (0/1) by matching against known country patterns (`citizen_country_patterns`, which must cover those Portuguese labels)
    - second_stage datasets: `Nationality` = multilingual yes/no citizen indicator → decode to `Citizen` (0/1); drop `Nationality` (exception: `ES_999625` → `Citizen` cleared to `999`, since its question asked about Spain while its `source_country` is `MX`)
 4. **Column selection**: keep only `relevant_cols` (defined in script — scale items + key demographics)
 5. **Type standardization**: resolve type conflicts before `bind_rows()` (categorical → character, scale items → numeric)

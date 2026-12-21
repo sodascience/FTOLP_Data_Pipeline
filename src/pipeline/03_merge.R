@@ -166,15 +166,20 @@ citizen_yes_pattern <- paste0(
 )
 
 # Per-dataset regex patterns for deriving Citizen from decoded Nationality strings.
-# Covers both the local-language label variants (as surveys were authored in the
-# local language) and English equivalents (some SPSS files use English labels).
+# Covers the Portuguese label text the first-stage/pilot LimeSurvey exports
+# actually store (the survey's base language - every first-stage dataset's
+# 177-country list is labelled in Portuguese, e.g. "Eslovênia", "Estados
+# Unidos da América", whatever language the participant saw), plus local-language
+# and English equivalents for files exported differently.
 #
-#   CN_*    : Chinese labels — Mainland China, HK, Macau, Taiwan
-#   ES_*    : Spanish labels — España / Spain
-#   IT_*    : Italian labels — Italia / Italy
-#   BRPT_*  : Portuguese labels — Brasil / Brazil, Portugal (mixed pool, not separable)
-#   SI_*    : Slovenian labels — Slovenija / Slovenia
-#   US_*    : English labels — United States / USA
+#   CN_*    : China, Hong Kong, Macau, Taiwan (Chinese / English / Portuguese)
+#   ES_*    : España / Espanha / Spain
+#   IT_*    : Italia / Itália / Italy
+#   BRPT_*  : Brasil / Brazil, Portugal (mixed pool)
+#   SI_*    : Slovenija / Eslovênia / Slovenia
+#   US_*    : Estados Unidos da América / United States / USA. "America" only as
+#             a whole word - as a bare substring it also matched the "Ilhas do
+#             Pacífico (... Samoa Americana ...)" label.
 citizen_country_patterns <- list(
   CN    = paste0(
     "\u4e2d\u56fd\u5927\u9646|\u4e2d\u56fd|\u4e2d\u534e\u4eba\u6c11\u5171\u548c\u56fd",  # 中国大陆 / 中国 / 中华人民共和国
@@ -183,13 +188,13 @@ citizen_country_patterns <- list(
     "|\u53f0\u6e7e|\u53f0\u7063",               # 台湾 / 台灣
     "|Mainland China|Hong Kong|Macau|Macao|Taiwan|China"
   ),
-  ES    = "Espa\u00f1a|Espana|Spain",            # España
+  ES    = "Espa\u00f1a|Espana|Espanha|Spain",    # España / Espanha
   IT    = "Italia|Italy|Itália",
   BRPT  = "Brasil|Brazil|Portugal",
-  SI    = "Slovenija|Slovenia",
+  SI    = "Slovenija|Slovenia|Eslov[e\u00ea]nia",  # Eslovênia (Portuguese)
   US    = paste0(
-    "United States|United States of America|USA|U\\.S\\.A\\.",
-    "|U\\.S\\.|America"
+    "Estados Unidos",                          # Estados Unidos da América (Portuguese)
+    "|United States|\\bUSA\\b|U\\.S\\.A\\.|\\bU\\.S\\.|\\bAmerica\\b"
   )
 )
 

@@ -419,6 +419,31 @@ rename_za_goal_columns <- function(df) {
     rename_with(~ str_replace(.x, "^LPM(\\d+)_age$", "LPSgoal\\1_age"))
 }
 
+# Survey 999625's Nationality is the yes/no "are you a national?" question
+# (1 = "Sim"/yes, 2 = "Não"/no). Set every value to 1 (yes) while keeping
+# the column's value labels - a plain `Nationality = 1` inside mutate()
+# replaces the labelled column with an unlabelled number, and 03_merge.R
+# reads Citizen from the label text, so an unlabelled 1 came out as
+# Citizen = 0 ("not a citizen") for all of IN_EN_999625.
+mark_as_national <- function(x) {
+  x[] <- 1
+  x
+}
+
+# IL_AR_AUTO (a printed paper survey, entered by hand) stores the literal
+# text "israel" in Nationality for every row instead of the yes/no code for
+# "are you a citizen of Israel?" (labels: 1 = "نعم" yes, 2 = "لا" no); Origin
+# ("which country were you born in?") is also "israel" for every row. Read
+# "israel" as yes and recode to the labelled 1/2 form every other
+# second-stage dataset uses; any other value becomes NA (missing).
+recode_il_ar_auto_nationality <- function(x) {
+  answer <- tolower(trimws(as.character(unclass(x))))
+  labelled(
+    ifelse(answer %in% c("israel", "1"), 1, ifelse(answer == "2", 2, NA_real_)),
+    labels = c("\u0646\u0639\u0645" = 1, "\u0644\u0627" = 2)  # نعم = yes, لا = no
+  )
+}
+
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 # MOZAMBIQUE ----
 # SOURCE: Three separate second-stage survey batches from Mozambique
@@ -681,8 +706,16 @@ df_brpt <- df_main1 %>%
   # Create new ID with BRPT prefix
   mutate(id = str_c("BRPT_277273_", id)) %>%
   
-  # Merge experimental condition data (left join preserves all rows)
-  left_join(df_brpt_conditions %>% select(id, Condition), by = "id") %>%
+  # Merge experimental condition data (left join preserves all rows).
+  # conditions.sav ids still use the old "PTBR_277273_" prefix; rewrite it to
+  # the "BRPT_277273_" prefix used above, otherwise no row matches and every
+  # condition in conditions.sav is silently lost.
+  left_join(
+    df_brpt_conditions %>%
+      mutate(id = str_replace(id, "^PTBR_277273_", "BRPT_277273_")) %>%
+      select(id, Condition),
+    by = "id"
+  ) %>%
   
   # Resolve condition conflicts: prioritize conditions.sav value if present
   # (Condition.y from conditions.sav, Condition.x from df_main1)
@@ -958,7 +991,7 @@ en_with_Caste <- df_EN_999625 %>%
   
   # Update demographics to reflect Indian nationality
   mutate(
-    Nationality = 1,    # Code 1 = India
+    Nationality = mark_as_national(Nationality),  # 1 = "Sim" (yes, Indian)
     Origin = NA         # Clear origin field (now handled by Nationality)
   )
 
@@ -989,7 +1022,7 @@ in_with_ftos_no_Caste <- in_with_ftos_no_Caste %>%
 # Update these participants' demographics
 in_with_ftos_no_Caste <- in_with_ftos_no_Caste %>%
   mutate(
-    Nationality = 1,    # Keep Indian nationality
+    Nationality = mark_as_national(Nationality),  # 1 = "Sim" (yes, Indian)
     Origin = NA         # Clear origin field
   )
 
@@ -1025,7 +1058,7 @@ in_en_new <- df_EN_999625 %>%
 
   # Update demographics to reflect Indian nationality
   mutate(
-    Nationality = 1,    # Code 1 = India
+    Nationality = mark_as_national(Nationality),  # 1 = "Sim" (yes, Indian)
     Origin = NA         # Clear origin field
   )
 
@@ -1292,6 +1325,10 @@ df_il_ar_auto <- df_il_ar_auto %>%
 
   # Mark as printed paper survey (1 = printed, 0 = online)
   mutate(printed = 1) %>%
+
+  # Nationality holds the text "israel" instead of the yes/no code - see
+  # recode_il_ar_auto_nationality().
+  mutate(Nationality = recode_il_ar_auto_nationality(Nationality)) %>%
 
   # This printed-paper survey also has a handful of stray values (2, 3) in
   # Occupation_grantholder/Occupation_worker with no attached label (only 0
