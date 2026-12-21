@@ -220,7 +220,7 @@ load_normalize_categorical_column <- function() {
 load_categorical_translation_step <- function(merged_df) {
   lines <- .read_pipeline_lines("03_merge.R")
   start <- .find_marker(lines, "^gender_cols <- intersect", "03_merge.R", "start of categorical translation step")
-  end <- .find_marker(lines, "^# Rearrange columns", "03_merge.R", "end of categorical translation step") - 1
+  end <- .find_marker(lines, "^# Derived variables built on the merged", "03_merge.R", "end of categorical translation step") - 1
 
   env <- new.env(parent = globalenv())
   source(here::here("config", "translations.R"), local = env)

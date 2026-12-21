@@ -9,6 +9,7 @@ config/
   paths.R                  # All directory paths + DATASETS groupings — must be configured locally
   scales.R                 # Registry of scale column patterns, consumed by 02_clean.R and 03_merge.R
   variables.R              # Registry of non-scale variables kept by 03_merge.R (type, English labels, dataset scope)
+  derivations.R            # Lookup tables for derived variables (PI-team file offsets, country names, education maps)
   translations.R           # English translation lookup tables for categorical demographic values
 src/
   pipeline/
@@ -19,6 +20,9 @@ src/
     cleaning_functions.R   # Step/group builders and all filter functions
     merge_functions.R      # SPSS missing-value reason codes
     validation.R           # Loud-failure checks for dataset-name/config drift
+    derive_functions.R     # Derived variables (Gender, National, Education_general, LGBT, *Time, Industry/Position)
+docs/
+  relevant_variables_decisions.md  # Assumptions behind the derived variables + open questions for the PI
 tests/
   testthat.R                # Test suite entry point
   testthat/                 # Unit tests (see "Testing" below)
@@ -196,7 +200,11 @@ Key operations in order:
 9. **Padding NA labeling** via `label_merge_NAs()`: replace `NA`s introduced by `bind_rows()` with `990` ("by design")
 10. **`source_country` derivation**: `derive_source_country()` extracts the country code (e.g. `CN`, `BRPT`, `IL`) from `source_dataset` by taking the token before the first underscore — the same convention `write_processed()` uses to group split-stage files into `DIR_SPLIT/<country>/` subdirectories. Language-suffixed datasets (`IL_AR`, `IN_HI`, `IN_EN`) collapse to the bare country code; `BR_PILOT` collapses to `BR`; `BRPT` is not split further (it's a single fused code, not a country_language compound). Also added to `lps_goals.sav`.
 11. **Categorical translation** (`config/translations.R`): translate `Sex`/`Gender_v1`/`Gender_v2`/`Nationality`/`Origin`/`ImmigrationCountry` to English via `GENDER_TRANSLATIONS`/`COUNTRY_TRANSLATIONS` lookup tables, keeping the original-language value in a parallel `<column>_original` column (e.g. `Sex_original`). Values with no table entry (missing codes `990`/`991`/`999`, and a few free-text `Origin` answers that are full sentences rather than a single country name) pass through unchanged. `Gender_other` is deliberately excluded — it's open-ended free text (self-described gender identity), not a bounded label set.
-12. Export as `.sav`, `.csv`, `.xlsx` to `DIR_MERGED`
+12. **Derived variables** (`src/utils/derive_functions.R`, lookup tables in `config/derivations.R`). Every rule and the evidence for it is in `docs/relevant_variables_decisions.md`; change the lookup table, not the function, if the PI decides differently.
+    - Pre-merge: completely empty scale blocks → dropped (so they're 990); `*Time` totals = years + months/12; the PI team's own `Gender_final`/`LGBT` joined from `DataSet BR&PT.sav` / `DataSet US - Extra Check.sav` by id offset; `LGBT` derived elsewhere.
+    - Post-merge: final `Gender` (1 F, 2 M, 3 Other, 4 Dubious, 666), `National` (1–3), `Education_general` (1–4) and single `Industry`/`Position` (CN).
+    - Known open issue: in CN_277273, Sex and Gender codes disagree for ~93% of participants (a swap in the Chinese survey translation, direction unconfirmed). `Sex` is left as is, and CN's `Gender` uses the gender question.
+13. Export as `.sav`, `.csv`, `.xlsx` to `DIR_MERGED`
 
 **Value labels**: numeric/binary registry columns with labels (Education*, COVID1/2, SexOrientation, the 0/1 checkbox flags, …) get their canonical English label set (from `config/variables.R` / `config/translations.R`) re-attached post-merge, plus the 990/991/999 missing labels.
 
