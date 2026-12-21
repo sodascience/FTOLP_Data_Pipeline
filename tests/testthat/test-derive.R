@@ -115,3 +115,7 @@ test_that("collapse_checkboxes: one ticked -> its number, several -> 98, none/un
   expect_equal(collapse_checkboxes(df, INDUSTRY_FLAGS), c(2, 98, 999, 999, 990))
 })
 
+test_that("every Serbian education mapping is a valid Education_general code", {
+  expect_true(all(EDUCATION_RS_GENERAL %in% EDUCATION_GENERAL_LABELS))
+  for (m in EDUCATION_GENERAL_MAPS) expect_true(all(m %in% EDUCATION_GENERAL_LABELS))
+})

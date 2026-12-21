@@ -49,6 +49,8 @@ source(here::here("src", "utils", "validation.R"))
 source(here::here("config", "scales.R"))
 source(here::here("config", "translations.R"))
 source(here::here("config", "variables.R"))  # depends on translations.R
+source(here::here("config", "derivations.R"))
+source(here::here("src", "utils", "derive_functions.R"))
 
 # LOAD ALL CLEANED DATASETS
 # Read all .sav files from clean directory and subfolders and store in named list
@@ -433,6 +435,27 @@ for (df_name in names(dfs)) {
     derive_race_brown(df_name) %>%
     normalize_other_flag("Race_other", RACE_FLAGS) %>%
     normalize_other_flag("Religion_other", RELIGION_FLAGS)
+}
+
+# ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+# Per-dataset derivations ----
+# ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+# (src/utils/derive_functions.R; rules and assumptions in
+# docs/relevant_variables_decisions.md)
+#   - scales that are completely empty in a dataset -> not collected (990)
+#   - *Time totals = years + months / 12
+#   - the PI team's own Gender_final / LGBT, joined from their external files
+#   - LGBT, from sexual orientation + gender identity where they gave none
+pi_team_data <- lapply(
+  setNames(nm = unique(vapply(PI_TEAM_FILES, `[[`, character(1), "file"))),
+  function(f) read_sav(file.path(DIR_EXTERNAL, f), col_select = c(id, Gender_final, LGBT))
+)
+for (df_name in names(dfs)) {
+  dfs[[df_name]] <- dfs[[df_name]] %>%
+    drop_empty_scale_blocks(SCALE_PATTERNS) %>%
+    compute_time_totals() %>%
+    join_pi_team_variables(sub("_clean$", "", df_name), pi_team_data) %>%
+    derive_lgbt()
 }
 
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
@@ -899,6 +922,14 @@ for (col in country_cols) {
   merged_df[[paste0(col, "_original")]] <- merged_df[[col]]
   merged_df[[col]] <- translate_categorical(merged_df[[col]], COUNTRY_TRANSLATIONS)
 }
+
+# Derived variables built on the merged, translated data (see
+# src/utils/derive_functions.R and docs/relevant_variables_decisions.md).
+merged_df$Gender <- derive_gender(merged_df)
+merged_df$National <- derive_national(merged_df, first_stage_datasets = c(DATASETS$pilot, DATASETS$first_stage))
+merged_df$Education_general <- derive_education_general(merged_df)
+merged_df$Industry <- collapse_checkboxes(merged_df, INDUSTRY_FLAGS)
+merged_df$Position <- collapse_checkboxes(merged_df, POSITION_FLAGS)
 
 # Numeric/binary registry columns with English labels (Education*, COVID*,
 # the 0/1 checkbox flags, ...; see config/variables.R): re-attach the
