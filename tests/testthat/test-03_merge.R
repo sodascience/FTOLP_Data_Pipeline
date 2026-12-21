@@ -39,6 +39,12 @@ test_that("derive_source_country maps BR_PILOT to 'BR' (its country), not 'BR_PI
   expect_equal(env$derive_source_country("BR_PILOT_clean"), "BR")
 })
 
+test_that("derive_source_country maps ES_999625 (Mexican participants on the Spain-Spanish survey version) to 'MX'", {
+  env <- load_derive_source_country()
+  out <- env$derive_source_country(c("ES_999625_clean", "MX_999625_clean", "ES_277273_clean"))
+  expect_equal(out, c("MX", "MX", "ES"))
+})
+
 test_that("get_citizen_pattern routes BR_PILOT to the same pattern as BRPT (regression test for the case-mismatch fix)", {
   # Before BR_PILOT.sav was capitalized to match DATASETS$pilot, and before
   # get_citizen_pattern()'s fallback was fixed from "^br_" to "^BR_PILOT",
