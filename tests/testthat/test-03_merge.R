@@ -238,12 +238,75 @@ test_that("char_demo_cols pads every categorical_cols column (minus id/source_da
   # char_demo_cols is now derived from categorical_cols so a newly added
   # categorical column can't be forgotten here again.
   env <- load_char_demo_cols()
-  expect_setequal(
-    env$char_demo_cols,
+  expect_true(all(
     c("Nationality", "Origin", "ImmigrationCountry", "Sex", "Gender_v1", "Gender_v2", "Gender_other",
-      "Education_RS", "Occupation_SK")
-  )
+      "Education_RS", "Occupation_SK", "Condition", "Residence_city", "LPSdomains1_other") %in% env$char_demo_cols
+  ))
+  expect_setequal(env$char_demo_cols, setdiff(registry_columns(c("categorical", "text")), c("id", "source_dataset")))
   expect_false(any(c("id", "source_dataset") %in% env$char_demo_cols))
+  # Numeric/binary registry columns are padded by label_merge_NAs(), not here.
+  expect_false(any(c("Age", "COVID1", "Race_asian") %in% env$char_demo_cols))
+})
+
+test_that("normalize_other_flag turns free text into 1, a blank answer into 0 only when the question was answered, else NA", {
+  env <- load_merge_flag_functions()
+  df <- tibble(
+    Race_asian = c(1, 0, NA, 0),
+    Race_black = c(0, 1, NA, NA),
+    Race_other = c("", "  ", "", "Mestizo")
+  )
+  out <- env$normalize_other_flag(df, "Race_other", RACE_FLAGS)
+  # row 1-2: answered, blank/whitespace -> 0; row 3: skipped question -> NA; row 4: wrote text -> 1
+  expect_equal(out$Race_other, c(0, 0, NA, 1))
+})
+
+test_that("normalize_other_flag drops a free-text column whose dataset has none of the question's checkboxes (question not asked)", {
+  env <- load_merge_flag_functions()
+  df <- tibble(id = 1:2, Race_other = c("", ""))
+  out <- env$normalize_other_flag(df, "Race_other", RACE_FLAGS)
+  expect_false("Race_other" %in% names(out))
+})
+
+test_that("normalize_other_flag leaves an already-numeric flag and an absent column untouched", {
+  env <- load_merge_flag_functions()
+  df <- tibble(Race_asian = c(0, 1), Race_other = c(1, 0))
+  expect_identical(env$normalize_other_flag(df, "Race_other", RACE_FLAGS), df)
+  expect_identical(env$normalize_other_flag(df, "Religion_other", RELIGION_FLAGS), df)
+})
+
+test_that("derive_race_brown flags 'pardo' answers in Brazilian datasets and stops counting them as 'other'", {
+  env <- load_merge_flag_functions()
+  df <- tibble(
+    Race_caucasian = c(0, 1, NA, 0),
+    Race_other = c("Parda", "", "", "Brasileira")
+  )
+  out <- env$derive_race_brown(df, "BRPT_277273_clean")
+  expect_equal(out$Race_brown, c(1, 0, NA, 0))
+  expect_equal(out$Race_other, c("", "", "", "Brasileira"))
+})
+
+test_that("derive_race_brown does nothing outside the Brazilian datasets", {
+  env <- load_merge_flag_functions()
+  df <- tibble(Race_caucasian = 0, Race_other = "pardo")
+  expect_identical(env$derive_race_brown(df, "MX_999625_clean"), df)
+})
+
+test_that("drop_out_of_scope_columns removes only_in columns from every dataset not listed", {
+  env <- load_merge_flag_functions()
+  dfs <- list(
+    CN_277273_clean = tibble(id = 1, Condition = "Cond1", ConditionCH = "Cond2"),
+    IT_277273_clean = tibble(id = 2, Condition = "", ConditionCH = "")
+  )
+  out <- env$drop_out_of_scope_columns(dfs, list(Condition = c("CN_277273", "BRPT_277273"), ConditionCH = "CN_277273"))
+  expect_named(out$CN_277273_clean, c("id", "Condition", "ConditionCH"))
+  expect_named(out$IT_277273_clean, "id")
+})
+
+test_that("normalize_text_column keeps raw values (not their labels) and codes blank/whitespace answers as '999'", {
+  env <- load_normalize_text_column()
+  x <- labelled(c("Cond1", "Cond2", "", " "), labels = c(BCO = "Cond1", JMV = "Cond2"))
+  expect_equal(env$normalize_text_column(x), c("Cond1", "Cond2", "999", "999"))
+  expect_equal(env$normalize_text_column(c("free text", NA)), c("free text", "999"))
 })
 
 test_that("labelled_categorical_to_character renders missing-value codes as their numeric string, not the English label", {
@@ -314,4 +377,18 @@ test_that("the categorical translation step in 03_merge.R translates Sex/Gender_
 
   expect_false("Gender_other_original" %in% names(out))
   expect_equal(out$Gender_other, "Non-binary")
+})
+
+test_that("normalize_yes_flag turns a 'Y'/'' text checkbox into 1/0, and NA when the question was skipped", {
+  # Religion_christianother / Adults_brother in the first-stage LimeSurvey
+  # exports: plain numeric conversion used to turn every "Y" into NA.
+  env <- load_merge_flag_functions()
+  df <- tibble(
+    Religion_catholic = c(0, 1, NA, 0),
+    Religion_christianother = c("Y", "", "", " y ")
+  )
+  out <- env$normalize_yes_flag(df, "Religion_christianother", RELIGION_FLAGS)
+  expect_equal(out$Religion_christianother, c(1, 0, NA, 1))
+  # numeric columns untouched
+  expect_identical(env$normalize_yes_flag(df, "Religion_catholic", RELIGION_FLAGS), df)
 })

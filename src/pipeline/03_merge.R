@@ -48,6 +48,7 @@ source(here::here("src", "utils", "merge_functions.R"))
 source(here::here("src", "utils", "validation.R"))
 source(here::here("config", "scales.R"))
 source(here::here("config", "translations.R"))
+source(here::here("config", "variables.R"))  # depends on translations.R
 
 # LOAD ALL CLEANED DATASETS
 # Read all .sav files from clean directory and subfolders and store in named list
@@ -352,22 +353,122 @@ dfs <- lapply(dfs, function(df) {
 })
 
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+# Race_other / Religion_other: free text -> 0/1 flag; Race_brown ----
+# ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+# The PI wants these "other (please specify)" answers as 0/1 flags, like the
+# rest of each multiple-answer question. Unlike Occupation_other above, a
+# blank answer only becomes 0 when the participant answered the question at
+# all (ticked at least one box): someone who skipped the whole question stays
+# missing (999), and a dataset whose export has the free-text column but none
+# of the checkboxes (the question wasn't asked - e.g. IL_AR_999625,
+# RU_999625) drops the column, so it is padded 990 ("not collected"). Columns
+# that are already numeric flags (RU_AUTO_1, ZA_AUTO) are left alone. The
+# free text itself stays available in the cleaned files.
+normalize_other_flag <- function(df, other_col, flag_cols) {
+  if (!other_col %in% names(df) || !is.character(unclass(df[[other_col]]))) return(df)
+  present_flags <- intersect(setdiff(flag_cols, other_col), names(df))
+  if (length(present_flags) == 0) {
+    df[[other_col]] <- NULL
+    return(df)
+  }
+  text <- as.character(unclass(df[[other_col]]))
+  wrote <- !is.na(text) & trimws(text) != ""
+  ticked_any <- rowSums(do.call(cbind, lapply(df[present_flags], function(f) !is.na(unclass(f)) & unclass(f) == 1))) > 0
+  answered_any <- rowSums(do.call(cbind, lapply(df[present_flags], function(f) !is.na(unclass(f))))) > 0
+  df[[other_col]] <- ifelse(wrote, 1, ifelse(answered_any | ticked_any, 0, NA_real_))
+  df
+}
+
+# Brazil: many participants ticked "other" and wrote "pardo"/"parda" (brown),
+# so the PI's team added a Race_brown option after the fact. Derived from the
+# Race_other text for the Brazilian datasets (BR_PILOT, BRPT_277273); those
+# answers are then no longer counted as "other". Must run before
+# normalize_other_flag() turns Race_other into a flag. Other datasets get no
+# Race_brown column (padded 990).
+RACE_BROWN_PATTERN <- "pard"
+derive_race_brown <- function(df, df_name) {
+  if (!startsWith(df_name, "BR") || !"Race_other" %in% names(df) || !is.character(unclass(df$Race_other))) {
+    return(df)
+  }
+  flags <- intersect(setdiff(RACE_FLAGS, c("Race_other", "Race_brown")), names(df))
+  text <- as.character(unclass(df$Race_other))
+  wrote <- !is.na(text) & trimws(text) != ""
+  answered_any <- wrote | rowSums(do.call(cbind, lapply(df[flags], function(f) !is.na(unclass(f))))) > 0
+  pardo <- grepl(RACE_BROWN_PATTERN, text, ignore.case = TRUE)
+  df$Race_brown <- ifelse(pardo, 1, ifelse(answered_any, 0, NA_real_))
+  df$Race_other[pardo] <- ""
+  df
+}
+
+# Two checkbox options in the first-stage LimeSurvey exports
+# (Religion_christianother, Adults_brother) are stored as text "Y"/"" instead
+# of the 0/1 every other option of the same question uses - plain numeric
+# conversion would turn every "Y" into NA. "Y" -> 1; blank -> 0 when the
+# participant answered the question (some other option of it is non-missing),
+# else NA. Numeric columns are left alone.
+normalize_yes_flag <- function(df, col, family_cols) {
+  if (!col %in% names(df) || !is.character(unclass(df[[col]]))) return(df)
+  text <- toupper(trimws(as.character(unclass(df[[col]]))))
+  others <- intersect(setdiff(family_cols, col), names(df))
+  others <- others[vapply(df[others], function(x) is.numeric(unclass(x)), logical(1))]
+  answered_any <- if (length(others) > 0) {
+    rowSums(do.call(cbind, lapply(df[others], function(f) !is.na(unclass(f))))) > 0
+  } else {
+    rep(FALSE, nrow(df))
+  }
+  df[[col]] <- ifelse(!is.na(text) & text == "Y", 1, ifelse(answered_any, 0, NA_real_))
+  df
+}
+
+CHECKBOX_FAMILIES <- list(RACE_FLAGS, RELIGION_FLAGS, ADULTS_FLAGS, OCCUPATION_FLAGS,
+                          paste0("LPSdomains1_", LPS_DOMAINS), paste0("LPSdomains2_", LPS_DOMAINS))
+
+for (df_name in names(dfs)) {
+  for (family in CHECKBOX_FAMILIES) {
+    for (col in setdiff(family, grep("_other$", family, value = TRUE))) {
+      dfs[[df_name]] <- normalize_yes_flag(dfs[[df_name]], col, family)
+    }
+  }
+  dfs[[df_name]] <- dfs[[df_name]] %>%
+    derive_race_brown(df_name) %>%
+    normalize_other_flag("Race_other", RACE_FLAGS) %>%
+    normalize_other_flag("Religion_other", RELIGION_FLAGS)
+}
+
+# ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+# Drop dataset-restricted columns elsewhere ----
+# ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+# Some questions exist in other datasets' exports only as empty or all-zero
+# LimeSurvey leftovers (e.g. Condition in IT/SI/US, Industry_SQ* in
+# BRPT/IT/SI). Registry entries with `only_in` (config/variables.R) are
+# dropped from every other dataset here, so they're padded 990 ("not
+# collected") rather than coded 999 or 0.
+drop_out_of_scope_columns <- function(dfs, only_in) {
+  for (df_name in names(dfs)) {
+    dataset <- sub("_clean$", "", df_name)
+    drop <- names(only_in)[vapply(only_in, function(keep) !dataset %in% keep, logical(1))]
+    dfs[[df_name]] <- dfs[[df_name]] %>% select(-any_of(drop))
+  }
+  dfs
+}
+
+variable_only_in <- registry_only_in()
+assert_datasets_exist(
+  unique(unlist(variable_only_in)),
+  sub("_clean$", "", names(dfs)),
+  context = "config/variables.R only_in",
+  fixed = TRUE
+)
+dfs <- drop_out_of_scope_columns(dfs, variable_only_in)
+
+# ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 # Define relevant variables ----
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
-# Define which columns should be treated as categorical (→ character)
-categorical_cols <- c(
-  "id",                          # Participant identifier (e.g., "CN_277273_123")
-  "source_dataset",              # Source dataset filename (e.g., "CN_277273_clean")
-  "Nationality",                 # Country name (from datasets with country-code Nationality)
-  "Origin",                      # Country where participant grew up
-  "ImmigrationCountry",          # Country of immigration
-  "Sex",
-  "Gender_v1",
-  "Gender_v2",
-  "Gender_other",                # Open-ended gender response
-  "Education_RS",                # Serbia's education question was free text, not the standard 10-option question
-  "Occupation_SK"                # Slovakia's occupation question was a single 5-category choice, not the standard binary flags
-)
+# Non-scale variables come from the registry in config/variables.R.
+# Character columns (→ character): "categorical" (closed, labelled sets,
+# rendered via their labels) and "text" (free text, kept verbatim).
+categorical_cols <- registry_columns(c("categorical", "text"))
+text_cols <- registry_columns("text")
 
 # Define which columns should be treated as numeric (→ numeric)
 # Scale items come from SCALE_PATTERNS (config/scales.R) - the same registry
@@ -380,26 +481,7 @@ categorical_cols <- c(
 # scale data never referenced by any filter at all).
 all_cols <- unique(unlist(lapply(dfs, names)))
 scale_item_cols <- unique(unlist(lapply(SCALE_PATTERNS, function(p) grep(p, all_cols, value = TRUE))))
-numerical_cols <- c(
-  scale_item_cols,
-  # Demographics that should be numeric
-  "Age",
-  "Citizen",                     # 0/1 citizen indicator (1 = citizen, from second-stage datasets)
-  "Immigration",                 # Immigration status indicator
-  "ImmigrationTime_years",       # Years since immigration
-  "ImmigrationTime_months",      # Months since immigration
-  # Education: 1-10 ordinal scale, consistent across every dataset except
-  # NL/RS/SK (see Education_NL/Education_RS/Education_SK below and
-  # config/translations.R). Education_NL/Education_SK are their own
-  # closed-ended ordinal scales (8 and 5 levels) - not comparable to the
-  # 1-10 scale or to each other, so kept as separate columns.
-  "Education", "Education_NL", "Education_SK",
-  # Occupation: 0/1 binary flags, consistent across every dataset except
-  # Serbia (not collected) and Slovakia (Occupation_SK - a single
-  # 5-category choice, categorical, see above).
-  "Occupation_student", "Occupation_grantholder", "Occupation_worker",
-  "Occupation_jobless", "Occupation_retired", "Occupation_other"
-)
+numerical_cols <- c(scale_item_cols, registry_columns(c("numeric", "binary")))
 
 # Combine all relevant columns into one vector for processing
 relevant_cols <- c(categorical_cols, numerical_cols)
@@ -468,8 +550,11 @@ for (col_name in relevant_cols) {
         if (target_type == "character") {
           # CATEGORICAL → CHARACTER
           # Preserve label meanings: convert to factor first, then character
-          # E.g., Nationality code 35 → "China" (via factor labels)
-          if (is.labelled(dfs[[df_name]][[col_name]])) {
+          # E.g., Nationality code 35 → "China" (via factor labels).
+          # Free-text columns keep their raw values instead.
+          if (col_name %in% text_cols) {
+            dfs[[df_name]][[col_name]] <- as.character(zap_labels(dfs[[df_name]][[col_name]]))
+          } else if (is.labelled(dfs[[df_name]][[col_name]])) {
             dfs[[df_name]][[col_name]] <- as.character(as_factor(dfs[[df_name]][[col_name]]))
           } else {
             dfs[[df_name]][[col_name]] <- as.character(dfs[[df_name]][[col_name]])
@@ -485,6 +570,19 @@ for (col_name in relevant_cols) {
           )
         }
       }
+    }
+  }
+}
+
+# The loop above only converts columns whose type differs ACROSS datasets. A
+# numeric column stored as character in every dataset that has it (e.g. the
+# Ep_X*_Y* grid, exported as single-digit strings) would otherwise stay
+# character and skip the numeric missing-value coding below - so force it.
+for (col_name in numerical_cols) {
+  for (df_name in names(dfs)) {
+    x <- dfs[[df_name]][[col_name]]
+    if (!is.null(x) && !is.numeric(unclass(x))) {
+      dfs[[df_name]][[col_name]] <- suppressWarnings(as.numeric(as.character(zap_labels(x))))
     }
   }
 }
@@ -622,6 +720,16 @@ normalize_categorical_column <- function(col_data) {
   char_vals
 }
 
+# Normalizes one free-text ("text" in config/variables.R) column to
+# character: any value labels are dropped so the raw answer is kept verbatim
+# (e.g. Condition stays "Cond1" rather than its label "BCO"), and blank or
+# whitespace-only answers become "999".
+normalize_text_column <- function(col_data) {
+  char_vals <- as.character(zap_labels(col_data))
+  char_vals[is.na(char_vals) | trimws(char_vals) == ""] <- "999"
+  char_vals
+}
+
 dfs <- lapply(dfs, function(df) {
   # 1. Strip scale-point labels from numeric scale columns
   for (col in intersect(numerical_cols, names(df))) {
@@ -638,7 +746,7 @@ dfs <- lapply(dfs, function(df) {
   # 2. Convert categorical columns to plain character, coding genuine
   # within-dataset non-response as "999" (see normalize_categorical_column()).
   for (col in intersect(categorical_cols, names(df))) {
-    df[[col]] <- normalize_categorical_column(df[[col]])
+    df[[col]] <- if (col %in% text_cols) normalize_text_column(df[[col]]) else normalize_categorical_column(df[[col]])
   }
   df
 })
@@ -792,17 +900,17 @@ for (col in country_cols) {
   merged_df[[col]] <- translate_categorical(merged_df[[col]], COUNTRY_TRANSLATIONS)
 }
 
-# Education/Education_NL/Education_SK: re-attach a canonical English label
-# set to their already-numeric ordinal codes (relabel_numeric(), see
-# config/translations.R) - unlike Sex/Gender/Nationality above, these don't
-# need value remapping since the codes are already aligned across datasets;
-# pre-merge label normalization stripped their per-dataset (per-language)
-# labels down to just the missing-value codes to avoid bind_rows() warnings.
-education_labels <- list(
-  Education = EDUCATION_LABELS, Education_NL = EDUCATION_NL_LABELS, Education_SK = EDUCATION_SK_LABELS
-)
-for (col in intersect(names(education_labels), names(merged_df))) {
-  merged_df[[col]] <- relabel_numeric(merged_df[[col]], education_labels[[col]])
+# Numeric/binary registry columns with English labels (Education*, COVID*,
+# the 0/1 checkbox flags, ...; see config/variables.R): re-attach the
+# canonical English label set to their already-numeric codes
+# (relabel_numeric(), see config/translations.R), plus the missing-value
+# labels. Unlike Sex/Gender/Nationality above, these don't need value
+# remapping since the codes are already aligned across datasets; pre-merge
+# label normalization stripped their per-dataset (per-language) labels down
+# to just the missing-value codes to avoid bind_rows() warnings.
+variable_labels <- registry_labels()
+for (col in intersect(names(variable_labels), names(merged_df))) {
+  merged_df[[col]] <- relabel_numeric(merged_df[[col]], c(variable_labels[[col]], missing_only_labels))
 }
 
 # Occupation_SK: translate Slovak occupation categories to English, same
@@ -812,22 +920,15 @@ if ("Occupation_SK" %in% names(merged_df)) {
   merged_df[["Occupation_SK"]] <- translate_categorical(merged_df[["Occupation_SK"]], OCCUPATION_SK_TRANSLATIONS)
 }
 
-# Rearrange columns: put id, info and demographic first, then scales
+# Rearrange columns: id, info and demographics first (in config/variables.R
+# registry order, each translated column followed by its "_original"), then
+# scales
+registry_order <- names(MERGE_VARIABLES)
 first_cols <- c(
   "id", "source_dataset", "source_country",
-  "Nationality", "Nationality_original", "Citizen",
-  "Origin", "Origin_original",
-  "ImmigrationCountry", "ImmigrationCountry_original",
-  "Sex", "Sex_original",
-  "Gender_v1", "Gender_v1_original",
-  "Gender_v2", "Gender_v2_original",
-  "Gender_other", "Age",
-  "Education", "Education_NL", "Education_SK", "Education_RS",
-  "Occupation_student", "Occupation_grantholder", "Occupation_worker",
-  "Occupation_jobless", "Occupation_retired", "Occupation_other",
-  "Occupation_SK", "Occupation_SK_original"
+  as.vector(rbind(registry_order, paste0(registry_order, "_original")))
 )
-first_cols <- first_cols[first_cols %in% names(merged_df)]
+first_cols <- unique(first_cols[first_cols %in% names(merged_df)])
 scale_cols <- setdiff(names(merged_df), first_cols)
 merged_df <- merged_df %>% select(all_of(first_cols), all_of(scale_cols))
 
