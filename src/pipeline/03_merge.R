@@ -304,6 +304,25 @@ for (df_name in names(dfs)) {
   }
 }
 
+# Datasets whose citizenship question asked about a different country than
+# their source_country (see derive_source_country() below) - Citizen is
+# cleared to NA, which the missing-value coding step below turns into 999
+# ("missing"):
+#   - ES_999625: Mexican participants who took the Spain-Spanish survey
+#     version, so "are you a national?" asked whether they are Spanish, but
+#     source_country is MX - a 0 there would wrongly read as "not Mexican".
+# Applied after the all-NA Citizen check above, which would otherwise flag
+# these datasets as a routing bug.
+clear_mismatched_citizen <- function(dfs, datasets = c("ES_999625")) {
+  for (df_name in names(dfs)) {
+    if (any(startsWith(df_name, datasets)) && "Citizen" %in% names(dfs[[df_name]])) {
+      dfs[[df_name]][["Citizen"]] <- NA_integer_
+    }
+  }
+  dfs
+}
+dfs <- clear_mismatched_citizen(dfs)
+
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 # Extract LPSgoal* columns into a separate, id-linked file ----
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
@@ -747,8 +766,21 @@ merged_df <- label_merge_NAs(bind_rows(dfs))
 # is a single fused code for a pooled Brazil+Portugal sample, not a
 # country_language compound - see the "Dataset naming conventions" section
 # of CLAUDE.md.
-derive_source_country <- function(source_dataset) {
-  str_extract(source_dataset, "^[^_]+")
+#
+# `overrides` maps a dataset-name prefix to the country it was actually
+# collected in, where the name's leading token says otherwise:
+#   - ES_999625: survey 999625's Spain-Spanish ("es") language version,
+#     taken by Mexican participants (of the 29 who said they are not
+#     nationals, 28 grew up in Mexico; ids and dates interleave with the
+#     es-MX collection; no stage-2 collection took place in Spain). Its
+#     dataset name and ids stay ES_999625 (they record the language version
+#     the survey was taken in); only source_country says MX.
+derive_source_country <- function(source_dataset, overrides = c(ES_999625 = "MX")) {
+  country <- str_extract(source_dataset, "^[^_]+")
+  for (prefix in names(overrides)) {
+    country[startsWith(source_dataset, prefix)] <- overrides[[prefix]]
+  }
+  country
 }
 merged_df$source_country <- derive_source_country(merged_df$source_dataset)
 lps_goals_df$source_country <- derive_source_country(lps_goals_df$source_dataset)

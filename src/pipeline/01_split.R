@@ -409,6 +409,16 @@ brazil_pilot_fix_factors <- function(df) {
   result
 }
 
+# South Africa's raw file ("Dataset SA [full].sav") names its open-ended
+# life-goal columns LPM#_goal / LPM#_age instead of the LPSgoal#_content /
+# LPSgoal#_age convention every other dataset uses, so 03_merge.R's
+# extract_lps_goals() silently found no goals for ZA_AUTO. Rename them.
+rename_za_goal_columns <- function(df) {
+  df %>%
+    rename_with(~ str_replace(.x, "^LPM(\\d+)_goal$", "LPSgoal\\1_content")) %>%
+    rename_with(~ str_replace(.x, "^LPM(\\d+)_age$", "LPSgoal\\1_age"))
+}
+
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 # MOZAMBIQUE ----
 # SOURCE: Three separate second-stage survey batches from Mozambique
@@ -1329,6 +1339,7 @@ write_processed(df_il_ar_auto, "IL_AR_AUTO.sav")
 process_dataset("Dataset SA [full].sav", "ZA_AUTO_", "v2", "ZA_AUTO.sav",
   pre_normalize_steps = \(df) df %>%
     rename_with(~ str_replace(.x, "^CAAS_(\\d+)$", "CAAS_S_\\1")) %>%
+    rename_za_goal_columns() %>%
     mutate(
       Occupation_student = labelled(unclass(occupation_1), labels = c("Não selecionado" = 0, "Sim" = 1)),
       Occupation_worker = labelled(
