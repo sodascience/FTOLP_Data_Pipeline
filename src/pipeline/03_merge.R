@@ -304,6 +304,25 @@ for (df_name in names(dfs)) {
   }
 }
 
+# Datasets whose citizenship question asked about a different country than
+# their source_country (see derive_source_country() below) - Citizen is
+# cleared to NA, which the missing-value coding step below turns into 999
+# ("missing"):
+#   - ES_999625: Mexican participants who took the Spain-Spanish survey
+#     version, so "are you a national?" asked whether they are Spanish, but
+#     source_country is MX - a 0 there would wrongly read as "not Mexican".
+# Applied after the all-NA Citizen check above, which would otherwise flag
+# these datasets as a routing bug.
+clear_mismatched_citizen <- function(dfs, datasets = c("ES_999625")) {
+  for (df_name in names(dfs)) {
+    if (any(startsWith(df_name, datasets)) && "Citizen" %in% names(dfs[[df_name]])) {
+      dfs[[df_name]][["Citizen"]] <- NA_integer_
+    }
+  }
+  dfs
+}
+dfs <- clear_mismatched_citizen(dfs)
+
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 # Extract LPSgoal* columns into a separate, id-linked file ----
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░

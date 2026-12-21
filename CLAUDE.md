@@ -124,7 +124,7 @@ The three stages and their corresponding datasets after `01_split.R` are:
 - US_868141.sav
 
 ### Stage 2
-- ES_999625.sav (respondents who took survey 999625's Spain-Spanish `es` version — Mexican participants; dataset name and ids keep `ES_999625`, but `source_country` is `MX` — see `derive_source_country()` in `03_merge.R`)
+- ES_999625.sav (respondents who took survey 999625's Spain-Spanish `es` version — Mexican participants; dataset name and ids keep `ES_999625`, but `source_country` is `MX` — see `derive_source_country()` in `03_merge.R`; its `Citizen` is set to `999` because its citizenship question asked about Spain — see `clear_mismatched_citizen()`)
 - ID_999625.sav
 - IL_AR_999625.sav
 - IL_AR_AUTO.sav
@@ -186,7 +186,7 @@ Key operations in order:
 2. **Gender versioning**: rename `Gender` → `Gender_v1` for pilot/first_stage datasets; `Gender_v2` for all others
 3. **Nationality/Citizen split**: 
    - pilot / first_stage / "auto" datasets: `Nationality` = country name string; derive `Citizen` (0/1) by matching against known country patterns
-   - second_stage datasets: `Nationality` = multilingual yes/no citizen indicator → decode to `Citizen` (0/1); drop `Nationality`
+   - second_stage datasets: `Nationality` = multilingual yes/no citizen indicator → decode to `Citizen` (0/1); drop `Nationality` (exception: `ES_999625` → `Citizen` cleared to `999`, since its question asked about Spain while its `source_country` is `MX`)
 4. **Column selection**: keep only `relevant_cols` (defined in script — scale items + key demographics)
 5. **Type standardization**: resolve type conflicts before `bind_rows()` (categorical → character, scale items → numeric)
 6. **Missing value labeling**: apply `labelled_spss()` with `na_values = c(990, 991, 999)`; replace R `NA` with `999`

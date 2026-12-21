@@ -49,7 +49,7 @@ A few free-text answers (mostly in `Origin`, which is open-ended rather than a c
 | Column | Type | Description |
 |---|---|---|
 | `Nationality` / `Nationality_original` | string | Country of nationality, translated to English. `990` for datasets where this wasn't asked as a free country name (second-stage datasets asked a yes/no citizenship question instead — see `Citizen`) |
-| `Citizen` | numeric 0/1 | `1` = citizen of the country they were surveyed in, `0` = not. Derived from `Nationality` (pilot/first-stage/"auto" datasets) or a direct yes/no question (second-stage datasets) |
+| `Citizen` | numeric 0/1 | `1` = citizen of the country they were surveyed in, `0` = not. Derived from `Nationality` (pilot/first-stage/"auto" datasets) or a direct yes/no question (second-stage datasets). `999` for all `ES_999625` rows: Mexican participants who took the Spain-Spanish survey version, whose question asked whether they are Spanish |
 | `Origin` / `Origin_original` | string | Free-text "country where you grew up", translated to English where a single recognizable country name was given. A handful of compound/free-text answers are left untranslated in both columns (e.g. someone who described growing up in two countries) |
 | `ImmigrationCountry` / `ImmigrationCountry_original` | string | Country of immigration (if applicable), translated to English |
 | `Sex` / `Sex_original` | string | `"Male"` / `"Female"`, translated to English. Only present for pilot/first-stage datasets (second-stage datasets use `Gender_v2` instead — see below) |
