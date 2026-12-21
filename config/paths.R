@@ -2,7 +2,7 @@
 # Modify these paths according to your local setup
 
 # Base data directory
-DATA_ROOT <- "~/Library/CloudStorage/Nextcloud-6161138@soliscom.uu.nl@surfdrive.surf.nl/ftolp_data"
+DATA_ROOT <- "~/Library/CloudStorage/Nextcloud-surfdrive.surf.nl-Fang,Q.(Qixiang)/ftolp_data"
 
 # Data directories
 DIR_RAW <- file.path(DATA_ROOT, "raw")
