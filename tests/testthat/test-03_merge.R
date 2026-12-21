@@ -39,12 +39,6 @@ test_that("derive_source_country maps BR_PILOT to 'BR' (its country), not 'BR_PI
   expect_equal(env$derive_source_country("BR_PILOT_clean"), "BR")
 })
 
-test_that("derive_source_country maps ES_999625 (Mexican participants on the Spain-Spanish survey version) to 'MX'", {
-  env <- load_derive_source_country()
-  out <- env$derive_source_country(c("ES_999625_clean", "MX_999625_clean", "ES_277273_clean"))
-  expect_equal(out, c("MX", "MX", "ES"))
-})
-
 test_that("citizen patterns match the Portuguese country labels first-stage files actually store", {
   # First-stage LimeSurvey exports label their 177-country list in Portuguese,
   # whatever language the participant saw - SI and US used to get Citizen = 0

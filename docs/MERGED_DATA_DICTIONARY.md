@@ -42,7 +42,7 @@ A few free-text answers (mostly in `Origin`, which is open-ended rather than a c
 |---|---|---|
 | `id` | string | Unique participant identifier, see [id format](#id-format) |
 | `source_dataset` | string | Which cleaned source file this row came from, e.g. `"CN_277273_clean"` |
-| `source_country` | string | 2-letter (or `BRPT`) country code derived from `source_dataset`, e.g. `"CN"`, `"BRPT"`, `"IL"` (language-suffixed datasets like `IL_AR`/`IN_HI`/`IN_EN` collapse to the bare country code). Exception: `ES_999625` → `"MX"` (Mexican participants who took the Spain-Spanish survey version; ids keep the `ES_999625_` prefix) |
+| `source_country` | string | 2-letter (or `BRPT`) country code derived from `source_dataset`, e.g. `"CN"`, `"BRPT"`, `"IL"` (language-suffixed datasets like `IL_AR`/`IN_HI`/`IN_EN` collapse to the bare country code) |
 
 ### Demographics
 

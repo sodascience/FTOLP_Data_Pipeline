@@ -752,21 +752,8 @@ merged_df <- label_merge_NAs(bind_rows(dfs))
 # is a single fused code for a pooled Brazil+Portugal sample, not a
 # country_language compound - see the "Dataset naming conventions" section
 # of CLAUDE.md.
-#
-# `overrides` maps a dataset-name prefix to the country it was actually
-# collected in, where the name's leading token says otherwise:
-#   - ES_999625: survey 999625's Spain-Spanish ("es") language version,
-#     taken by Mexican participants (of the 29 who said they are not
-#     nationals, 28 grew up in Mexico; ids and dates interleave with the
-#     es-MX collection; no stage-2 collection took place in Spain). Its
-#     dataset name and ids stay ES_999625 (they record the language version
-#     the survey was taken in); only source_country says MX.
-derive_source_country <- function(source_dataset, overrides = c(ES_999625 = "MX")) {
-  country <- str_extract(source_dataset, "^[^_]+")
-  for (prefix in names(overrides)) {
-    country[startsWith(source_dataset, prefix)] <- overrides[[prefix]]
-  }
-  country
+derive_source_country <- function(source_dataset) {
+  str_extract(source_dataset, "^[^_]+")
 }
 merged_df$source_country <- derive_source_country(merged_df$source_dataset)
 lps_goals_df$source_country <- derive_source_country(lps_goals_df$source_dataset)
