@@ -94,11 +94,11 @@ All scale items are numeric Likert-type responses; missing-value codes (`990`/`9
 
 | Prefix | Scale | Items | Range | Notes |
 |---|---|---|---|---|
-| `FTOS_v1_#` | Future Time Orientation Scale (first-stage wording) | 18 | 1–7 | Core scale for the study |
-| `FTOS_v2_#` | Future Time Orientation Scale (second-stage wording) | 18 | 1–7 | |
+| `FTOS_v1_#` | Future Time Orientation Scale (first-stage wording) | 18 | 1–7 | Core scale for the study. Also carries Slovakia (`SK_AUTO`), a second-stage collection that fielded the full 18-item FTOS — relabelled to v1 in `01_split.R` |
+| `FTOS_v2_#` | Future Time Orientation Scale (second-stage wording) | 8 | 1–7 | Slovakia is not here: it used the 18-item long form (see `FTOS_v1_#`) |
 | `FTOS_pilot_#` | Future Time Orientation Scale (pilot wording) | 15 | 1–5 | |
 | `LPS_v1_#` | Life Projects Scale (first-stage wording) | 22 | 1–7 | Core scale for the study |
-| `LPS_v2_#` | Life Projects Scale (second-stage wording) | 10 | 1–7 | `LPS_v2_6` has 25 rows coded `991` (technical error) for early NL participants — see [Missing-value codes](#missing-value-codes) |
+| `LPS_v2_#` | Life Projects Scale (second-stage wording) | 8 | 1–7 | `LPS_v2_6` has 25 rows coded `991` (technical error) for early NL participants — see [Missing-value codes](#missing-value-codes). Slovakia fielded 10 LPS items; the first 8 are this scale, the 2 extra Slovak-only items are dropped in `01_split.R` |
 | `LPS_pilot_#` | Life Projects Scale (pilot wording) | 21 | 1–5 | |
 | `Psy_DGI#` / `DGI_#` | Dispositional Goal Instrumentality | 7 | 1–5 | Two raw column-name variants merged into one pattern |
 | `Psy_LOT#` | Life Orientation Test | 6 | 1–5 | Brazil pilot only |

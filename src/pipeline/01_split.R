@@ -1397,7 +1397,9 @@ process_dataset("RU autonomous 2.sav", "RU_AUTO_2_", "v2", "RU_AUTO_2.sav",
 # SLOVAKIA AUTONOMOUS DATASET
 # SOURCE: "Slovakia autonomous.sav" (manually provided Slovak dataset)
 # SURVEY STAGE: Second stage
-# SCALE VERSIONS: FTOS_v2, LPS_v2
+# SCALE VERSIONS: FTOS_v1 (full 18-item long form, relabelled from the raw
+#                 FTOS_1..18 in pre_normalize_steps below), LPS_v2 (standard
+#                 8-item scale; two extra Slovak-only items LPS_9/LPS_10 dropped)
 # OUTPUT: SK_AUTO.sav
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 
@@ -1418,7 +1420,19 @@ process_dataset("Slovakia autonomous.sav", "SK_AUTO_", "v2", "SK_AUTO.sav",
     rename_with(~ str_replace(.x, "^ciel_(\\d+)_1$", "LPSgoals\\1_content")) %>%
     rename_with(~ str_replace(.x, "^ciel_(\\d+)_2$", "LPSgoals\\1_age")) %>%
     rename(Education_SK = education, Occupation_SK = occupation) %>%
-    keep_most_complete_row(),
+    keep_most_complete_row() %>%
+    # Slovakia fielded the FULL 18-item FTOS (the first-stage / v1 long form),
+    # not the 8-item second-stage abbreviation (PI-confirmed; its 18 items match
+    # the pooled first-stage FTOS_v1 structure at r=.93 in identity item order).
+    # scale_version="v2" above renamed FTOS_1..18 to FTOS_v2_1..18; move them to
+    # the v1 namespace so they pool with the other 18-item datasets and never
+    # merge into the 8-item FTOS_v2 columns. Slovakia's LPS is the standard
+    # 8-item second-stage scale plus two extra Slovak-only items (here
+    # LPS_v2_9/LPS_v2_10): items 1-8 are the regular LPS (PI-confirmed), the two
+    # extras are dropped. keep_most_complete_row() above runs first, so the
+    # duplicate-id resolution still sees the full original scale block.
+    select(-any_of(c("LPS_v2_9", "LPS_v2_10"))) %>%
+    rename_with(~ str_replace(.x, "^FTOS_v2_(\\d+)$", "FTOS_v1_\\1")),
   filter_incomplete = FALSE)
 
 

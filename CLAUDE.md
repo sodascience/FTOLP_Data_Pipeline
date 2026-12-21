@@ -140,7 +140,7 @@ The three stages and their corresponding datasets after `01_split.R` are:
 - RU_AUTO_1.sav
 - RU_AUTO_2.sav
 - ZA_AUTO.sav (raw life-goal columns `LPM#_goal`/`LPM#_age` renamed to `LPSgoal#_content`/`LPSgoal#_age` by `rename_za_goal_columns()`)
-- SK_AUTO.sav
+- SK_AUTO.sav (fielded the full 18-item FTOS → relabelled to `FTOS_v1`, not `FTOS_v2`; its LPS is the standard 8-item scale with 2 extra Slovak-only items `LPS_9`/`LPS_10` dropped — see the Slovakia block in `01_split.R`)
 - TR_999625.sav
 
 ### Remove
