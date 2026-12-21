@@ -851,7 +851,14 @@ df_dataset_brpt <- read_sav(file.path(DIR_EXTERNAL, "DataSet BR&PT.sav")) %>%
     (starts_with("Race_") | starts_with("Religion_") | starts_with("Adults_")) &
       where(is.numeric) & !ends_with("_noanswer") & !ends_with("_other") & !any_of("Religion_yes"),
     fix_checkbox_offset
-  ))
+  )) %>%
+
+  # One pilot row has FinancialDependency = 0, a code with no label (only
+  # 1 No / 2 Yes / 666 Prefer not to answer exist) - treat it as missing.
+  mutate(FinancialDependency = {
+    v <- unclass(FinancialDependency); v[!is.na(v) & v == 0] <- NA
+    labelled(v, labels = val_labels(FinancialDependency), label = var_label(FinancialDependency))
+  })
 
 # LOAD PILOT SURVEY DATA (569687.sav)
 df_brazil_pilot <- read_raw("569687.sav") %>%
@@ -1555,7 +1562,18 @@ process_dataset("Slovakia autonomous.sav", "SK_AUTO_", "v2", "SK_AUTO.sav",
     rename_with(~ str_replace(.x, "^LPS_v2_(9|10)$", "LPS_SK_\\1")) %>%
     rename_with(~ str_replace(.x, "^FTOS_v2_(\\d+)$", "FTOS_v1_\\1")) %>%
     # SWLS is lowercase in this export only; align with every other dataset's SWLS_#.
-    rename_with(~ str_replace(.x, "^swls_(\\d+)$", "SWLS_\\1")),
+    rename_with(~ str_replace(.x, "^swls_(\\d+)$", "SWLS_\\1")) %>%
+    # Slovakia's own sociodemographics, kept like other countries' specific
+    # variables (Caste, Marital, finance). The _SK suffix keeps them apart
+    # from the first-stage variables they resemble - and SK's raw `children`
+    # would otherwise clash with `Children`, as SPSS variable names are
+    # case-insensitive.
+    rename(
+      Marital_SK = partnership_status, HouseholdSize_SK = household_size,
+      Children_SK = children, Residence_SK = location, ResidenceSize_SK = location_size,
+      Region_SK = region, Handedness_SK = ruka, Religiosity_SK = Q45,
+      SurveyDifficulty_SK = difficulty
+    ),
   filter_incomplete = FALSE)
 
 

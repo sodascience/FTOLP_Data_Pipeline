@@ -6,11 +6,11 @@
 #          each one is typed and labelled". Scale items are NOT listed here -
 #          they come from SCALE_PATTERNS in config/scales.R.
 #
-# The target list is the PI's "Relevant Variables" document (see the
-# reference memory / project notes). Variables from that document that need
-# a derivation rule or PI input first (final Gender, National, harmonised
-# Education, single Industry/Position variables, Gender_final/LGBT/*_real)
-# are intentionally not here yet.
+# The target list is the PI's "Relevant Variables" document. Derived
+# variables (Gender, National, Education_general, LGBT, Industry, Position,
+# the *Time totals) are built in 03_merge.R by src/utils/derive_functions.R;
+# their rules and the assumptions behind them are in
+# docs/relevant_variables_decisions.md.
 #
 # Each entry is .var(type, labels, only_in):
 #   type    - "categorical": a closed set of labelled codes, merged as
@@ -74,7 +74,7 @@ RELATIONSHIP_LABELS <- c(
 )
 
 # Pilot-only summary of ChildrenAgeYounger/ChildrenAgeOnly.
-CHILDREN_AGE_UNDER_LABELS <- c("No underage children" = 1, "Has underage children" = 2)
+CHILDREN_AGE_UNDER_LABELS <- c("No underage children" = 1, "Has underage children" = 2, "Prefer not to answer" = 666)
 
 EDUCATION_ADULT_LABELS <- c(EDUCATION_LABELS, "Don't know / not sure" = 666)
 
@@ -113,6 +113,57 @@ RACE_ZA_LABELS <- c(
   "African Black" = 1, "Coloured" = 2, "Indian" = 3, "White" = 4,
   "Other" = 5, "Prefer not to answer" = 6
 )
+
+# ── Derived variables (src/utils/derive_functions.R; rules and evidence in ──────
+#    docs/relevant_variables_decisions.md)
+
+# Final gender, PI's definition (women + trans women = female, etc.).
+GENDER_LABELS <- c(
+  "Female" = 1, "Male" = 2, "Other" = 3, "Dubious answer" = 4, "Prefer not to answer" = 666
+)
+
+# The PI team's own Gender_final (BR_PILOT, BRPT, US only), as in their files.
+GENDER_FINAL_PI_LABELS <- c(
+  "Woman" = 1, "Man" = 2, "TGNC (transgender / gender non-conforming)" = 3, "Prefer not to answer" = 666
+)
+
+LGBT_LABELS <- c("Not LGBT" = 1, "LGBT" = 2, "Prefer not to answer" = 666)
+
+NATIONAL_LABELS <- c(
+  "Not a foreigner" = 1,
+  "Foreigner who grew up in the country" = 2,
+  "Foreigner who did not grow up in the country" = 3
+)
+
+EDUCATION_GENERAL_LABELS <- c(
+  "Incomplete elementary school" = 1, "Elementary school" = 2,
+  "High school" = 3, "Higher education" = 4
+)
+
+# CN's Industry / Position as single variables. Category names are missing
+# from every export - placeholders until the PI supplies them.
+INDUSTRY_LABELS <- c(setNames(1:14, sprintf("Industry option %d (name pending)", 1:14)),
+                     "More than one option selected" = 98)
+POSITION_LABELS <- c(setNames(1:5, sprintf("Position option %d (name pending)", 1:5)),
+                     "More than one option selected" = 98)
+
+# Slovakia's own sociodemographics (renamed with an _SK suffix in 01_split.R).
+MARITAL_SK_LABELS <- c("Single" = 1, "In a relationship" = 2, "Married" = 3, "Divorced" = 4, "Widowed" = 5)
+CHILDREN_SK_LABELS <- c(
+  "No" = 1, "Yes, all underage" = 2, "Yes, some underage" = 3, "Yes, all adult" = 4
+)
+RESIDENCE_SK_LABELS <- c("Village / municipality" = 1, "Town / city" = 2)
+RESIDENCE_SIZE_SK_LABELS <- c(
+  "Under 1,000" = 1, "1,000-2,000" = 2, "2,000-5,000" = 3, "5,000-20,000" = 4,
+  "20,000-50,000" = 5, "50,000-100,000" = 6, "Over 100,000" = 7
+)
+REGION_SK_LABELS <- c(
+  "Bratislava" = 1, "Trnava" = 2, "Tren\u010d\u00edn" = 3, "Nitra" = 4,
+  "\u017dilina" = 5, "Bansk\u00e1 Bystrica" = 6, "Pre\u0161ov" = 7, "Ko\u0161ice" = 8
+)
+HANDEDNESS_SK_LABELS <- c("Right-handed" = 1, "Left-handed" = 2)
+RELIGIOSITY_SK_LABELS <- c("No" = 1, "Rather no" = 2, "Neither yes nor no" = 3, "Rather yes" = 4, "Yes" = 5)
+SURVEY_DIFFICULTY_SK_LABELS <- c("1 - Not demanding at all" = 1, "7 - Very demanding" = 7)
 
 # ── Column families ─────────────────────────────────────────────────────────────
 
@@ -168,10 +219,13 @@ MERGE_VARIABLES <- c(
   .vars("ImmigrationCountry", "categorical"),
   .vars("Immigration", "numeric", labels = IMMIGRATION_LABELS),
   .vars(c("ImmigrationTime_years", "ImmigrationTime_months", "ImmigrationTime"), "numeric"),
+  .vars("National", "numeric", labels = NATIONAL_LABELS),                  # derived
 
   # Sex / gender / age
   .vars(c("Sex", "Gender_v1", "Gender_v2"), "categorical"),
   .vars("Gender_other", "text"),
+  .vars("Gender_final", "numeric", labels = GENDER_FINAL_PI_LABELS),       # PI team's file
+  .vars("Gender", "numeric", labels = GENDER_LABELS),                      # derived
   .vars("Age", "numeric"),
 
   # Education
@@ -179,6 +233,7 @@ MERGE_VARIABLES <- c(
   .vars("Education_NL", "numeric", labels = EDUCATION_NL_LABELS),
   .vars("Education_SK", "numeric", labels = EDUCATION_SK_LABELS),
   .vars("Education_RS", "text"),
+  .vars("Education_general", "numeric", labels = EDUCATION_GENERAL_LABELS), # derived
 
   # Occupation
   .vars(OCCUPATION_FLAGS, "binary", labels = BINARY_LABELS),
@@ -199,10 +254,22 @@ MERGE_VARIABLES <- c(
   .vars("finance", "numeric", labels = FINANCE_ZA_LABELS),
   .vars(INDUSTRY_FLAGS, "binary", labels = BINARY_LABELS, only_in = "CN_277273"),
   .vars(POSITION_FLAGS, "binary", labels = BINARY_LABELS, only_in = "CN_277273"),
+  .vars("Industry", "numeric", labels = INDUSTRY_LABELS),                  # derived
+  .vars("Position", "numeric", labels = POSITION_LABELS),                  # derived
+  .vars("Marital_SK", "numeric", labels = MARITAL_SK_LABELS),
+  .vars("HouseholdSize_SK", "numeric"),
+  .vars("Children_SK", "numeric", labels = CHILDREN_SK_LABELS),
+  .vars("Residence_SK", "numeric", labels = RESIDENCE_SK_LABELS),
+  .vars("ResidenceSize_SK", "numeric", labels = RESIDENCE_SIZE_SK_LABELS),
+  .vars("Region_SK", "numeric", labels = REGION_SK_LABELS),
+  .vars("Handedness_SK", "numeric", labels = HANDEDNESS_SK_LABELS),
+  .vars("Religiosity_SK", "numeric", labels = RELIGIOSITY_SK_LABELS),
+  .vars("SurveyDifficulty_SK", "numeric", labels = SURVEY_DIFFICULTY_SK_LABELS),
 
   # First-stage (and pilot) sociodemographics
   .vars("SexOrientation", "numeric", labels = SEX_ORIENTATION_LABELS),
   .vars("SexOrientation_other", "text"),
+  .vars("LGBT", "numeric", labels = LGBT_LABELS),                          # derived / PI team's file
   .vars(RELIGION_FLAGS, "binary", labels = BINARY_LABELS),
   .vars("ReligionChristOther", "text"),
   .vars("ReligionImportance", "numeric", labels = RELIGION_IMPORTANCE_LABELS),
