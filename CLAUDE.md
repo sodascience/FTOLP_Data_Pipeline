@@ -124,7 +124,7 @@ The three stages and their corresponding datasets after `01_split.R` are:
 - US_868141.sav
 
 ### Stage 2
-- ES_999625.sav (respondents who took survey 999625's Spain-Spanish `es` version — Mexican participants; dataset name and ids keep `ES_999625`, but `source_country` is `MX` — see `derive_source_country()` in `03_merge.R`; its `Citizen` is set to `999` because its citizenship question asked about Spain — see `clear_mismatched_citizen()`)
+- ES_999625.sav
 - ID_999625.sav
 - IL_AR_999625.sav
 - IL_AR_AUTO.sav
@@ -186,14 +186,14 @@ Key operations in order:
 2. **Gender versioning**: rename `Gender` → `Gender_v1` for pilot/first_stage datasets; `Gender_v2` for all others
 3. **Nationality/Citizen split**: 
    - pilot / first_stage / "auto" datasets: `Nationality` = country name string (the question is actually "country where you grew up"; the 177-country list is labelled in Portuguese in every first-stage file, e.g. `Eslovênia`, `Estados Unidos da América`); derive `Citizen` (0/1) by matching against known country patterns (`citizen_country_patterns`, which must cover those Portuguese labels)
-   - second_stage datasets: `Nationality` = multilingual yes/no citizen indicator → decode to `Citizen` (0/1); drop `Nationality` (exception: `ES_999625` → `Citizen` cleared to `999`, since its question asked about Spain while its `source_country` is `MX`)
+   - second_stage datasets: `Nationality` = multilingual yes/no citizen indicator → decode to `Citizen` (0/1); drop `Nationality`
 4. **Column selection**: keep only `relevant_cols` (defined in script — scale items + key demographics)
 5. **Type standardization**: resolve type conflicts before `bind_rows()` (categorical → character, scale items → numeric)
 6. **Missing value labeling**: apply `labelled_spss()` with `na_values = c(990, 991, 999)`; replace R `NA` with `999`
 7. **Pre-merge label normalization**: strip language-specific scale-point labels to prevent `bind_rows()` warnings
 8. `bind_rows()` merge
 9. **Padding NA labeling** via `label_merge_NAs()`: replace `NA`s introduced by `bind_rows()` with `990` ("by design")
-10. **`source_country` derivation**: `derive_source_country()` extracts the country code (e.g. `CN`, `BRPT`, `IL`) from `source_dataset` by taking the token before the first underscore — the same convention `write_processed()` uses to group split-stage files into `DIR_SPLIT/<country>/` subdirectories. Language-suffixed datasets (`IL_AR`, `IN_HI`, `IN_EN`) collapse to the bare country code; `BR_PILOT` collapses to `BR`; `BRPT` is not split further (it's a single fused code, not a country_language compound). One explicit override: `ES_999625` → `MX` (Mexican participants who took the Spain-Spanish survey version; their ids keep the `ES_999625_` prefix). Also added to `lps_goals.sav`.
+10. **`source_country` derivation**: `derive_source_country()` extracts the country code (e.g. `CN`, `BRPT`, `IL`) from `source_dataset` by taking the token before the first underscore — the same convention `write_processed()` uses to group split-stage files into `DIR_SPLIT/<country>/` subdirectories. Language-suffixed datasets (`IL_AR`, `IN_HI`, `IN_EN`) collapse to the bare country code; `BR_PILOT` collapses to `BR`; `BRPT` is not split further (it's a single fused code, not a country_language compound). Also added to `lps_goals.sav`.
 11. **Categorical translation** (`config/translations.R`): translate `Sex`/`Gender_v1`/`Gender_v2`/`Nationality`/`Origin`/`ImmigrationCountry` to English via `GENDER_TRANSLATIONS`/`COUNTRY_TRANSLATIONS` lookup tables, keeping the original-language value in a parallel `<column>_original` column (e.g. `Sex_original`). Values with no table entry (missing codes `990`/`991`/`999`, and a few free-text `Origin` answers that are full sentences rather than a single country name) pass through unchanged. `Gender_other` is deliberately excluded — it's open-ended free text (self-described gender identity), not a bounded label set.
 12. Export as `.sav`, `.csv`, `.xlsx` to `DIR_MERGED`
 
