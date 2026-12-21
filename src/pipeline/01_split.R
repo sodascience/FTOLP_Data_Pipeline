@@ -220,6 +220,65 @@ recode_unchecked_occupation_na <- function(df, cols) {
     ))
 }
 
+# Like recode_unchecked_occupation_na(), but for a multiple-answer question
+# where a participant may have skipped the whole question: NA becomes 0 ("not
+# selected") only in rows where at least one of `cols` is ticked (== 1).
+# Rows with nothing ticked anywhere stay NA (missing). Used for RU_AUTO_1's
+# Race_* checkboxes, which (like its Occupation_* ones) only ever record a 1.
+recode_unchecked_checkbox_na <- function(df, cols) {
+  cols <- intersect(cols, names(df))
+  if (length(cols) == 0) return(df)
+  ticked_any <- rowSums(do.call(cbind, lapply(df[cols], function(x) !is.na(unclass(x)) & unclass(x) == 1))) > 0
+  df %>%
+    mutate(across(all_of(cols), ~ {
+      raw <- unclass(.x)
+      raw[is.na(raw) & ticked_any] <- 0
+      if (is.labelled(.x)) labelled(raw, labels = val_labels(.x)) else raw
+    }))
+}
+
+# "DataSet BR&PT.sav" (the PI team's external file, used for BR_PILOT) stores
+# its checkbox columns as raw 1/2 while their attached labels say 0 = "Não
+# selecionado" / 1 = "Sim" - an off-by-one export mismatch (verified: no row
+# ever has value 0 in these columns, and no participant who ticked "prefer not
+# to answer" has a 2 in any race box). Remap 1 -> 0 (not selected), 2 -> 1
+# (selected). A whole-question 666 ("prefer not to answer", one pilot row in
+# Adults_*) becomes NA (missing), so the result is strictly 0/1. Refuses to
+# touch a column that already contains a 0, i.e. one that is NOT shifted
+# (e.g. Race_noanswer / Religion_noanswer, which are genuine 0/1).
+fix_checkbox_offset <- function(x) {
+  raw <- unclass(x)
+  if (any(!is.na(raw) & raw == 0)) {
+    stop("fix_checkbox_offset: column already contains 0 - it is not 1/2-shifted.", call. = FALSE)
+  }
+  fixed <- ifelse(raw == 1, 0, ifelse(raw == 2, 1, NA_real_))
+  labelled(as.numeric(fixed), labels = c("Não selecionado" = 0, "Sim" = 1), label = var_label(x))
+}
+
+# South Africa's race question was a single choice (race: 1 African Black,
+# 2 Coloured, 3 Indian, 4 White, 5 Other, 6 Prefer not to answer) instead of
+# the Race_* checkboxes every other dataset uses. Map it onto those flags
+# (adding Race_coloured, which only exists here) so it merges with them; the
+# options ZA didn't offer (asian, latino, american, pacific, midleeastern)
+# are left absent (padded 990). The original answer is kept as Race_ZA.
+map_za_race <- function(df) {
+  code <- unclass(df$race)
+  flag <- function(value) {
+    labelled(ifelse(is.na(code), NA_real_, as.numeric(code == value)),
+             labels = c("Não selecionado" = 0, "Sim" = 1))
+  }
+  df %>%
+    mutate(
+      Race_black     = flag(1),
+      Race_coloured  = flag(2),
+      Race_indian    = flag(3),
+      Race_caucasian = flag(4),
+      Race_other     = flag(5),
+      Race_noanswer  = flag(6)
+    ) %>%
+    rename(Race_ZA = race)
+}
+
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 # Normalize and standardize column names across different survey versions
 # This ensures consistency when merging datasets from different countries/languages
@@ -782,6 +841,16 @@ df_dataset_brpt <- read_sav(file.path(DIR_EXTERNAL, "DataSet BR&PT.sav")) %>%
       fixed <- ifelse(raw == 1, 0, ifelse(raw == 2, 1, raw))
       labelled(fixed, labels = c("Não selecionado" = 0, "Sim" = 1))
     }
+  )) %>%
+
+  # Same 1/2 off-by-one in this file's Race_*, Religion_* and Adults_*
+  # checkboxes - see fix_checkbox_offset(). The *_noanswer columns are
+  # genuinely 0/1 already and the *_other columns are free text, so neither
+  # is touched.
+  mutate(across(
+    (starts_with("Race_") | starts_with("Religion_") | starts_with("Adults_")) &
+      where(is.numeric) & !ends_with("_noanswer") & !ends_with("_other") & !any_of("Religion_yes"),
+    fix_checkbox_offset
   ))
 
 # LOAD PILOT SURVEY DATA (569687.sav)
@@ -1272,6 +1341,15 @@ df_ru_extra <- bind_rows(df_ru_extra_main, df_ru_extra_second) %>%
   recode_unchecked_occupation_na(c(
     "Occupation_student", "Occupation_worker",
     "Occupation_jobless", "Occupation_retired", "Occupation_other"
+  )) %>%
+
+  # Same for its Race_* checkboxes (Race_other is a 0/1 flag here, not text),
+  # but only for participants who ticked at least one race option - see
+  # recode_unchecked_checkbox_na(). Without this, every never-ticked option
+  # (Race_asian, ...) was all-NA and silently dropped by write_processed().
+  recode_unchecked_checkbox_na(c(
+    "Race_asian", "Race_caucasian", "Race_latino", "Race_indian", "Race_american",
+    "Race_black", "Race_pacific", "Race_midleeastern", "Race_noanswer", "Race_other"
   ))
 
 write_processed(df_ru_extra, "RU_AUTO_1.sav")
@@ -1373,10 +1451,13 @@ write_processed(df_il_ar_auto, "IL_AR_AUTO.sav")
 # occupation_3 -> Occupation_worker (this collapses the full-time/part-time
 # distinction - Occupation_worker elsewhere is a single "are they employed"
 # flag, not full/part-time specific).
+# Its single-choice race question is likewise mapped onto the Race_* flags
+# (see map_za_race()).
 process_dataset("Dataset SA [full].sav", "ZA_AUTO_", "v2", "ZA_AUTO.sav",
   pre_normalize_steps = \(df) df %>%
     rename_with(~ str_replace(.x, "^CAAS_(\\d+)$", "CAAS_S_\\1")) %>%
     rename_za_goal_columns() %>%
+    map_za_race() %>%
     mutate(
       Occupation_student = labelled(unclass(occupation_1), labels = c("Não selecionado" = 0, "Sim" = 1)),
       Occupation_worker = labelled(
@@ -1436,7 +1517,8 @@ process_dataset("RU autonomous 2.sav", "RU_AUTO_2_", "v2", "RU_AUTO_2.sav",
 # SURVEY STAGE: Second stage
 # SCALE VERSIONS: FTOS_v1 (full 18-item long form, relabelled from the raw
 #                 FTOS_1..18 in pre_normalize_steps below), LPS_v2 (standard
-#                 8-item scale; two extra Slovak-only items LPS_9/LPS_10 dropped)
+#                 8-item scale; the two extra Slovak-only items are kept
+#                 separately as LPS_SK_9/LPS_SK_10)
 # OUTPUT: SK_AUTO.sav
 # ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 
@@ -1465,11 +1547,15 @@ process_dataset("Slovakia autonomous.sav", "SK_AUTO_", "v2", "SK_AUTO.sav",
     # the v1 namespace so they pool with the other 18-item datasets and never
     # merge into the 8-item FTOS_v2 columns. Slovakia's LPS is the standard
     # 8-item second-stage scale plus two extra Slovak-only items (here
-    # LPS_v2_9/LPS_v2_10): items 1-8 are the regular LPS (PI-confirmed), the two
-    # extras are dropped. keep_most_complete_row() above runs first, so the
+    # LPS_v2_9/LPS_v2_10): items 1-8 are the regular LPS (PI-confirmed). The
+    # PI's variable list notes SK fielded a 10-item LPS, so the two extras are
+    # kept, renamed to LPS_SK_9/LPS_SK_10 so they never merge into the 8-item
+    # LPS_v2 columns. keep_most_complete_row() above runs first, so the
     # duplicate-id resolution still sees the full original scale block.
-    select(-any_of(c("LPS_v2_9", "LPS_v2_10"))) %>%
-    rename_with(~ str_replace(.x, "^FTOS_v2_(\\d+)$", "FTOS_v1_\\1")),
+    rename_with(~ str_replace(.x, "^LPS_v2_(9|10)$", "LPS_SK_\\1")) %>%
+    rename_with(~ str_replace(.x, "^FTOS_v2_(\\d+)$", "FTOS_v1_\\1")) %>%
+    # SWLS is lowercase in this export only; align with every other dataset's SWLS_#.
+    rename_with(~ str_replace(.x, "^swls_(\\d+)$", "SWLS_\\1")),
   filter_incomplete = FALSE)
 
 

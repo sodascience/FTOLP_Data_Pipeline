@@ -362,3 +362,48 @@ test_that("recode_il_ar_auto_nationality turns the stored 'israel' text into the
   expect_equal(unname(val_labels(out)), c(1, 2))
   expect_equal(as.character(as_factor(out))[1], "\u0646\u0639\u0645")
 })
+
+test_that("recode_unchecked_checkbox_na recodes NA to 0 only in rows where some box was ticked", {
+  # RU_AUTO_1's Race_* checkboxes only record a 1; a participant who ticked
+  # nothing at all skipped the question and must stay missing.
+  env <- load_split_functions()
+  df <- tibble::tibble(
+    Race_asian = labelled(c(1, NA, NA), labels = c("Não selecionado" = 0, "Sim" = 1)),
+    Race_black = c(NA, 1, NA)
+  )
+  out <- env$recode_unchecked_checkbox_na(df, c("Race_asian", "Race_black", "Race_latino"))
+  expect_equal(as.numeric(unclass(out$Race_asian)), c(1, 0, NA))
+  expect_equal(out$Race_black, c(0, 1, NA))
+  expect_equal(val_labels(out$Race_asian), c("Não selecionado" = 0, "Sim" = 1))
+  expect_named(out, c("Race_asian", "Race_black"))
+})
+
+test_that("fix_checkbox_offset remaps the external BR&PT file's 1/2 checkboxes to 0/1 and a 666 refusal to NA", {
+  env <- load_split_functions()
+  x <- labelled(c(1, 2, NA, 666), labels = c("Não selecionado" = 0, "Sim" = 1), label = "[Mãe] Adults")
+  out <- env$fix_checkbox_offset(x)
+  expect_equal(as.numeric(unclass(out)), c(0, 1, NA, NA))
+  expect_equal(val_labels(out), c("Não selecionado" = 0, "Sim" = 1))
+  expect_equal(var_label(out), "[Mãe] Adults")
+})
+
+test_that("fix_checkbox_offset refuses a column that already contains 0 (i.e. is genuinely 0/1, like Race_noanswer)", {
+  env <- load_split_functions()
+  expect_error(env$fix_checkbox_offset(c(0, 1, 1)), "already contains 0")
+})
+
+test_that("map_za_race maps South Africa's single-choice race onto the Race_* flags and keeps the answer as Race_ZA", {
+  env <- load_split_functions()
+  df <- tibble::tibble(race = labelled(c(1, 2, 3, 4, 5, 6, NA), labels = c("African Black" = 1, "Coloured" = 2)))
+  out <- env$map_za_race(df)
+  expect_false("race" %in% names(out))
+  expect_equal(as.numeric(unclass(out$Race_ZA)), c(1:6, NA))
+  expect_equal(as.numeric(unclass(out$Race_black)),     c(1, 0, 0, 0, 0, 0, NA))
+  expect_equal(as.numeric(unclass(out$Race_coloured)),  c(0, 1, 0, 0, 0, 0, NA))
+  expect_equal(as.numeric(unclass(out$Race_indian)),    c(0, 0, 1, 0, 0, 0, NA))
+  expect_equal(as.numeric(unclass(out$Race_caucasian)), c(0, 0, 0, 1, 0, 0, NA))
+  expect_equal(as.numeric(unclass(out$Race_other)),     c(0, 0, 0, 0, 1, 0, NA))
+  expect_equal(as.numeric(unclass(out$Race_noanswer)),  c(0, 0, 0, 0, 0, 1, NA))
+  # Options South Africa didn't offer are not created (padded 990 at merge).
+  expect_false(any(c("Race_asian", "Race_latino") %in% names(out)))
+})

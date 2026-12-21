@@ -143,21 +143,42 @@ load_lps_goals_extractor <- function() {
 }
 
 # 03_merge.R: char_demo_cols (the list of character columns padding-NA'd to
-# "990" post-bind_rows) is derived from categorical_cols - extract both
-# assignments, in file order, so the derivation actually runs.
+# "990" post-bind_rows) is derived from categorical_cols, which is derived
+# from the config/variables.R registry (loaded by helper-setup.R) - extract
+# both one-line assignments, in file order, so the derivation actually runs.
 load_char_demo_cols <- function() {
   lines <- .read_pipeline_lines("03_merge.R")
-  cat_start <- .find_marker(lines, "^categorical_cols <- c\\(", "03_merge.R", "categorical_cols")
-  cat_rel_end <- which(grepl("^\\)$", lines[(cat_start + 1):length(lines)]))[1]
-  if (is.na(cat_rel_end)) {
-    stop("Could not find closing ')' for categorical_cols in 03_merge.R - the test helper extraction needs updating.", call. = FALSE)
-  }
-  cat_end <- cat_start + cat_rel_end
+  cat_idx <- .find_marker(lines, "^categorical_cols <- registry_columns\\(", "03_merge.R", "categorical_cols")
   demo_idx <- .find_marker(lines, "^char_demo_cols <- ", "03_merge.R", "char_demo_cols")
 
   env <- new.env(parent = globalenv())
-  eval(parse(text = lines[cat_start:cat_end]), envir = env)
+  eval(parse(text = lines[cat_idx]), envir = env)
   eval(parse(text = lines[demo_idx]), envir = env)
+  env
+}
+
+# 03_merge.R: normalize_other_flag(), RACE_BROWN_PATTERN + derive_race_brown(),
+# normalize_yes_flag() and drop_out_of_scope_columns() are self-contained (no file I/O; they use
+# RACE_FLAGS from config/variables.R, loaded by helper-setup.R).
+load_merge_flag_functions <- function() {
+  lines <- .read_pipeline_lines("03_merge.R")
+  env <- new.env(parent = globalenv())
+  for (fn in c("normalize_other_flag", "derive_race_brown", "normalize_yes_flag", "drop_out_of_scope_columns")) {
+    start <- .find_marker(lines, sprintf("^%s <- function", fn), "03_merge.R", paste0(fn, "()"))
+    end <- .find_closing_brace_after(lines, start, "03_merge.R", paste0(fn, "()"))
+    eval(parse(text = lines[start:end]), envir = env)
+  }
+  eval(parse(text = lines[.find_marker(lines, "^RACE_BROWN_PATTERN <- ", "03_merge.R", "RACE_BROWN_PATTERN")]), envir = env)
+  env
+}
+
+# 03_merge.R: normalize_text_column() is self-contained - no file I/O.
+load_normalize_text_column <- function() {
+  lines <- .read_pipeline_lines("03_merge.R")
+  start <- .find_marker(lines, "^normalize_text_column <- function", "03_merge.R", "normalize_text_column()")
+  end <- .find_closing_brace_after(lines, start, "03_merge.R", "normalize_text_column()")
+  env <- new.env(parent = globalenv())
+  eval(parse(text = lines[start:end]), envir = env)
   env
 }
 

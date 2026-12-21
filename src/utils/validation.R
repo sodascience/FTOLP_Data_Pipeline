@@ -54,3 +54,46 @@ assert_datasets_exist <- function(tokens, known_names, context, fixed = FALSE) {
 
   invisible(missing)
 }
+
+# Warn if a scale check's column pattern matches no column in the datasets it
+# targets. Such a check silently removes no one - which is how the "IPIP"
+# quality checks never ran for BRPT_277273, whose items are named Psy_CIPIP#
+# (^IPIP_\d+$ matched nothing), with nothing in the audit trail to show it.
+#
+#   checks             - data frame with columns `name` (check name),
+#                        `pattern` (column regex) and `datasets` (list column
+#                        of character vectors of dataset names)
+#   columns_by_dataset - named list: dataset name -> its column names.
+#                        Targeted datasets absent from this list are ignored
+#                        (they're not part of this run).
+#   require            - "each": the pattern must match in every targeted
+#                        dataset present (constant-answer / zigzag checks);
+#                        "any": in at least one of them (the deliberately
+#                        broad atypical-pattern scale lists).
+# Returns (invisibly) the offending "check -> dataset(s)" strings.
+assert_scale_checks_match <- function(checks, columns_by_dataset, context, require = c("each", "any")) {
+  require <- match.arg(require)
+  problems <- character(0)
+  for (i in seq_len(nrow(checks))) {
+    present <- intersect(checks$datasets[[i]], names(columns_by_dataset))
+    if (length(present) == 0) next
+    matched <- vapply(present, function(ds) any(grepl(checks$pattern[i], columns_by_dataset[[ds]])), logical(1))
+    if (require == "each" && !all(matched)) {
+      problems <- c(problems, sprintf("%s -> %s", checks$name[i], paste(present[!matched], collapse = ", ")))
+    } else if (require == "any" && !any(matched)) {
+      problems <- c(problems, sprintf("%s -> none of %s", checks$name[i], paste(present, collapse = ", ")))
+    }
+  }
+
+  if (length(problems) > 0) {
+    warning(
+      sprintf(
+        "[%s] These scale checks match NO columns in the dataset(s) they target, so they silently remove no one:\n  %s",
+        context, paste(problems, collapse = "\n  ")
+      ),
+      call. = FALSE
+    )
+  }
+
+  invisible(problems)
+}
