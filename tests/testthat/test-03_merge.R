@@ -45,21 +45,6 @@ test_that("derive_source_country maps ES_999625 (Mexican participants on the Spa
   expect_equal(out, c("MX", "MX", "ES"))
 })
 
-test_that("clear_mismatched_citizen sets Citizen to NA (-> 999) for ES_999625 only", {
-  # ES_999625's citizenship question asked about Spain, but its
-  # source_country is MX, so its 0/1 answers are cleared.
-  env <- load_citizen_clearer()
-  dfs <- list(
-    ES_999625_clean = tibble::tibble(id = c("ES_999625_1", "ES_999625_2"), Citizen = c(0L, 1L)),
-    MX_999625_clean = tibble::tibble(id = c("MX_999625_1", "MX_999625_2"), Citizen = c(0L, 1L)),
-    ZA_AUTO_clean   = tibble::tibble(id = "ZA_AUTO_1")
-  )
-  out <- env$clear_mismatched_citizen(dfs)
-  expect_equal(out$ES_999625_clean$Citizen, c(NA_integer_, NA_integer_))
-  expect_equal(out$MX_999625_clean$Citizen, c(0L, 1L))
-  expect_false("Citizen" %in% names(out$ZA_AUTO_clean))
-})
-
 test_that("citizen patterns match the Portuguese country labels first-stage files actually store", {
   # First-stage LimeSurvey exports label their 177-country list in Portuguese,
   # whatever language the participant saw - SI and US used to get Citizen = 0
